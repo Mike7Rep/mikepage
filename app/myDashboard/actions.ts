@@ -25,13 +25,13 @@ import {
   upsertHealthGoals,
 } from "@/lib/health-data"
 import {
-  getDailyCaloriesSeries,
+  getFitnessWeek,
   getDailySleepIndexSeries,
-  getDailyStepsSeries,
   getGoogleHealthStatus,
   syncGoogleHealthData,
 } from "@/lib/google-health"
 
+import { fitnessChartData } from "@/lib/fitness-score"
 import { getWithingsStatus, syncWithingsData } from "@/lib/withings"
 import {
   deleteWealthSnapshot,
@@ -172,19 +172,17 @@ export async function syncGoogleHealthAction() {
 
   try {
     const sync = await syncGoogleHealthData()
-    const [calories, sleep, status, steps] = await Promise.all([
-      getDailyCaloriesSeries(),
+    const [fitness, sleep, status] = await Promise.all([
+      getFitnessWeek().then(week => fitnessChartData(week)),
       getDailySleepIndexSeries(),
       getGoogleHealthStatus(),
-      getDailyStepsSeries(),
     ])
     revalidatePath("/myDashboard/health")
     return {
-      calories,
+      fitness,
       ok: true,
       sleep,
       status,
-      steps,
       ...sync,
     } as const
   } catch (error) {

@@ -60,9 +60,9 @@ https://www.michael-repolusk.com/myDashboard/google-health/callback
 
 Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_KEY` and the matching
 `GOOGLE_HEALTH_REDIRECT_URI`. The dashboard requests read access to activity,
-nutrition and sleep data. After changing these scopes, reconnect Google Health
+minute-average heart rate and sleep data. After changing these scopes, reconnect Google Health
 once from `/myDashboard/health`; an old refresh token cannot grant the new
-nutrition permission. Google OAuth refresh tokens for an external app in
+heart-rate permission. Google OAuth refresh tokens for an external app in
 `Testing` expire after seven days, so move the consent screen to production for
 a durable connection.
 
@@ -78,13 +78,18 @@ The app requests only these Google Health read scopes:
 
 ```text
 https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly
-https://www.googleapis.com/auth/googlehealth.nutrition.readonly
+https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly
 https://www.googleapis.com/auth/googlehealth.sleep.readonly
 ```
 
-Do not declare `googlehealth.health_metrics_and_measurements.readonly` unless a
-current feature actually reads those measurements. Google requires the narrowest
-possible scope set. Verify ownership of `michael-repolusk.com`, publish the OAuth
+Health reconciles at least the last seven days of minute-average heart rate when opened.
+UTC minute means are retained independently of the fitness formula for up to one year.
+The private weekly CSV at `/myDashboard/health/export` includes measured minutes, pulse zones,
+scoring phases and the matching Zurich day's Withings readings. A date with no pulse still
+has a row. Retrieve a previous week with `?bis=YYYY-MM-DD` (inclusive Zurich date). Blank readings mean missing data. Daily scale values repeat across that day's minutes.
+The trend is mean daily training load across observed days in the trailing 42 calendar days.
+
+Verify ownership of `michael-repolusk.com`, publish the OAuth
 app and submit the restricted scopes for verification if Google requests it.
 
 ## Withings
@@ -99,7 +104,7 @@ http://localhost:3000/myDashboard/withings/callback,https://www.michael-repolusk
 Set `WITHINGS_CLIENT_ID`, `WITHINGS_CLIENT_SECRET` and, in production,
 `WITHINGS_REDIRECT_URI=https://www.michael-repolusk.com/myDashboard/withings/callback`.
 Then open `/myDashboard/health` and select **Verbinden** in the Withings card.
-The first connection imports all available weight and body-fat measurements;
+The first connection imports all available weight, body-fat and muscle-mass measurements;
 later page visits fetch only changes and store them idempotently in Postgres.
 
 ## Database

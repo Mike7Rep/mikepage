@@ -2,9 +2,11 @@ import "server-only"
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypto"
 
+import { buildFitnessWeek } from "@/lib/fitness-score"
 import { prisma } from "@/lib/prisma"
 
 const GOOGLE_HEALTH_SCOPES = [
+  "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly",
   "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly",
   "https://www.googleapis.com/auth/googlehealth.sleep.readonly",
 ] as const
@@ -176,7 +178,7 @@ export async function saveGoogleHealthAuthorizationCode(code: string, redirectUr
   }
 
   if (tokens.scope && !hasGoogleHealthScopes(tokens.scope)) {
-    throw new Error("Die Freigabe für Aktivitäts- und Schlafdaten wurde nicht vollständig erteilt.")
+    throw new Error("Die Freigabe für Puls-, Aktivitäts- und Schlafdaten wurde nicht vollständig erteilt.")
   }
 
   const refreshTokenExpiresAt = tokens.refresh_token_expires_in
@@ -307,8 +309,10 @@ export async function syncGoogleHealthData() {
   if (connection.refreshTokenExpiresAt && connection.refreshTokenExpiresAt <= new Date()) {
     throw new Error("Die Google-Health-Verbindung ist abgelaufen. Bitte erneut verbinden.")
   }
-  if (!hasGoogleHealthScopes(connection.grantedScopes)) {
-    throw new Error("Für Schritte, Kalorien und Schlaf braucht Google Health zusätzliche Freigaben. Bitte neu verbinden.")
+  const granted = new Set(connection.grantedScopes.split(/\s+/))
+  const canReadPulse = granted.has(GOOGLE_HEALTH_SCOPES[0])
+  if (!GOOGLE_HEALTH_SCOPES.slice(1).every(scope => granted.has(scope))) {
+    throw new Error("Bitte die Google-Health-Freigaben für Aktivitäts- und Schlafdaten erneuern.")
   }
 
   const now = new Date(Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS)
@@ -316,6 +320,7 @@ export async function syncGoogleHealthData() {
     return {
       skipped: true,
       updatedBurnedCalorieDays: 0,
+      updatedPulseDays: 0,
       updatedSleepIntervals: 0,
       updatedStepDays: 0,
       warnings: [] as string[],
@@ -339,10 +344,11 @@ export async function syncGoogleHealthData() {
   const burnedDates = incrementalCivilDates(latestBurn?.date ?? null, CALORIE_SYNC_DAYS)
   const stepDates = incrementalCivilDates(latestStep?.date ?? null, STEPS_SYNC_DAYS)
   const sleepStart = latestSleep?.endedAt ?? new Date(now.getTime() - SLEEP_SYNC_DAYS * DAY_MS)
-  const [burnedResult, stepsResult, sleepResult] = await Promise.allSettled([
+  const [burnedResult, stepsResult, sleepResult, pulseResult] = await Promise.allSettled([
     fetchDailyCalorieBurns(tokens.access_token, burnedDates),
     fetchDailySteps(tokens.access_token, stepDates),
     fetchSleepIntervals(tokens.access_token, sleepStart, now),
+    canReadPulse ? syncPulseMinutes(tokens.access_token, now) : Promise.resolve(0),
   ])
   const warnings: string[] = []
   let updatedBurnedCalorieDays = 0
@@ -364,12 +370,14 @@ export async function syncGoogleHealthData() {
   } else {
     warnings.push("Schlaf")
   }
-  if (warnings.length === 3) {
+  if (!canReadPulse || pulseResult.status === "rejected") warnings.push("Puls")
+  if (warnings.length === 4) {
     throw new Error("Google Health hat keine Datenquelle erreicht. Bitte Verbindung und Google-Health-Freigaben prüfen.")
   }
 
   const retentionStart = healthRetentionStart(now)
   await prisma.$transaction([
+    prisma.googleHealthPulseDay.deleteMany({ where: { date: { lt: retentionStart } } }),
     prisma.dailyCalorieBurn.deleteMany({ where: { date: { lt: retentionStart } } }),
     prisma.dailyStepCount.deleteMany({ where: { date: { lt: retentionStart } } }),
     prisma.googleHealthSleepInterval.deleteMany({ where: { endedAt: { lt: retentionStart } } }),
@@ -389,11 +397,76 @@ export async function syncGoogleHealthData() {
 
   return {
     skipped: false,
+    updatedPulseDays: pulseResult.status === "fulfilled" ? pulseResult.value : 0,
     updatedBurnedCalorieDays,
     updatedSleepIntervals,
     updatedStepDays,
     warnings,
   }
+}
+
+export async function getFitnessWeek(now = new Date()) {
+  const [days, sleep] = await Promise.all([
+    prisma.googleHealthPulseDay.findMany({
+      where: { date: { gte: healthRetentionStart(now), lte: now } },
+      orderBy: { date: "asc" }, select: { date: true, minutes: true },
+    }),
+    prisma.googleHealthSleepInterval.findMany({
+      where: { endedAt: { gte: new Date(now.getTime() - 8 * DAY_MS) }, startedAt: { lt: now } },
+      orderBy: { startedAt: "asc" }, select: { startedAt: true, endedAt: true },
+    }),
+  ])
+  return buildFitnessWeek(days, sleep, now, "1985-07-07")
+}
+
+async function syncPulseMinutes(token: string, now: Date) {
+  const latest = await prisma.googleHealthPulseDay.findFirst({
+    orderBy: { date: "desc" }, select: { date: true, syncedThrough: true },
+  })
+  if (latest && latest.date.toISOString().slice(0, 10) === now.toISOString().slice(0, 10)
+    && now.getTime() - latest.syncedThrough.getTime() < 15 * MINUTE_MS) return 0
+  // Reconcile late device uploads across the whole trial week. Catch up longer absences in chunks.
+  const lastWeek = now.getTime() - 7 * DAY_MS
+  const from = Math.max(healthRetentionStart(now).getTime(), Math.min(lastWeek, latest?.date.getTime() ?? lastWeek))
+  let count = 0
+  for (let start = Math.floor(from / DAY_MS) * DAY_MS; start < now.getTime(); start += 7 * DAY_MS) {
+    const end = Math.min(start + 7 * DAY_MS, now.getTime())
+    const days = new Map<number, Map<number, number>>()
+    for (let day = start; day < end; day += DAY_MS) days.set(day, new Map())
+    let pageToken = ""
+    do {
+      const response = await googleHealthFetch(new URL("https://health.googleapis.com/v4/users/me/dataTypes/heart-rate/dataPoints:rollUp"), token, {
+        method: "POST", body: JSON.stringify({
+          range: { startTime: new Date(start).toISOString(), endTime: new Date(end).toISOString() },
+          windowSize: "60s", pageSize: 10000, dataSourceFamily: "users/me/dataSourceFamilies/all-sources",
+          ...(pageToken ? { pageToken } : {}),
+        }),
+      })
+      const page = await googleJson<{
+        rollupDataPoints?: { startTime: string; heartRate?: { beatsPerMinuteAvg?: number } }[]
+        nextPageToken?: string
+      }>(response, "Minutenpuls konnte nicht geladen werden.")
+      for (const row of page.rollupDataPoints ?? []) {
+        const at = Date.parse(row.startTime)
+        const bpm = row.heartRate?.beatsPerMinuteAvg
+        if (at < start || at >= end || at % MINUTE_MS !== 0 || typeof bpm !== "number"
+          || !Number.isFinite(bpm) || bpm <= 0 || bpm > 400) continue
+        const day = Math.floor(at / DAY_MS) * DAY_MS
+        days.get(day)?.set((at - day) / MINUTE_MS, bpm)
+      }
+      pageToken = page.nextPageToken ?? ""
+    } while (pageToken)
+    // Write only complete, successfully paginated responses. An older concurrent sync cannot roll back a newer one.
+    await prisma.$transaction([...days].map(([day, minutes]) => {
+      const values = JSON.stringify([...minutes].sort(([a], [b]) => a - b))
+      return prisma.$executeRaw`INSERT INTO google_health_pulse_days (date, minutes, synced_through)
+        VALUES (${new Date(day)}::date, ${values}::jsonb, ${now})
+        ON CONFLICT (date) DO UPDATE SET minutes = EXCLUDED.minutes, synced_through = EXCLUDED.synced_through
+        WHERE google_health_pulse_days.synced_through < EXCLUDED.synced_through`
+    }))
+    count += [...days.values()].filter(rows => rows.size > 0).length
+  }
+  return count
 }
 
 async function refreshGoogleAccessToken(refreshToken: string, clientId: string, clientSecret: string) {

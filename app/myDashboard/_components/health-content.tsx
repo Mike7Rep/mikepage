@@ -1,7 +1,7 @@
 "use client"
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
-import { Plus, Scale, Target, Trash2 } from "lucide-react"
+import { Download, Plus, Scale, Target, Trash2 } from "lucide-react"
 import { SiGoogle } from "react-icons/si"
 import {
   Area,
@@ -9,6 +9,7 @@ import {
   CartesianGrid,
   Line,
   LineChart,
+  ReferenceDot,
   ReferenceLine,
   XAxis,
   YAxis,
@@ -44,13 +45,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type {
-  DailyCaloriesPoint,
   DailySleepPoint,
-  DailyStepsPoint,
   GoogleHealthStatus,
 } from "@/lib/google-health"
 import type { HealthEntryView, HealthGoalMetric, HealthGoalsView } from "@/lib/health-data"
 import { cn } from "@/lib/utils"
+import { phaseLabels, zurichDayStart, type fitnessChartData, type FitnessPhase } from "@/lib/fitness-score"
 import type { WithingsStatus } from "@/lib/withings"
 import {
   createOrUpdateHealthEntryAction,
@@ -72,11 +72,6 @@ const bloodPressureChartConfig = {
   bloodPressure2: { label: "Blutdruck 2", color: "#45C456" },
 } satisfies ChartConfig
 
-const dailyActivityChartConfig = {
-  burned: { label: "Verbrannt", color: "#45C456" },
-  steps: { label: "Schritte", color: "var(--chart-2)" },
-} satisfies ChartConfig
-
 const sleepChartConfig = {
   sleepIndex: { label: "Schlafindex", color: "#8bc7ff" },
 } satisfies ChartConfig
@@ -90,8 +85,6 @@ const chartRangeOptions = [
   { label: "Max", shortLabel: "Max", value: "max" },
 ] satisfies Array<{ label: string; shortLabel: string; value: ChartRange }>
 
-const dailyActivityRangeOptions = chartRangeOptions.slice(0, 3)
-
 type SingleMetric = Extract<
   HealthGoalMetric,
   "waistCm" | "weightKg" | "bodyFatPercent" | "muscleMassKg"
@@ -103,7 +96,6 @@ type SingleMetricDefinition = {
 }
 
 const singleMetrics: SingleMetricDefinition[] = [
-  { key: "waistCm", title: "Bauchumfang", color: "#f5c778" },
   { key: "weightKg", title: "Gewicht", color: "#8bc7ff" },
   { key: "bodyFatPercent", title: "Fettgehalt", color: "#c4a7ff" },
   { key: "muscleMassKg", title: "Muskelmasse", color: "#45C456" },
@@ -135,22 +127,20 @@ type HealthSyncState = "idle" | "syncing" | "synced" | "error"
 
 export function HealthContent({
   entries: initialEntries,
+  initialFitness,
   goals,
   googleHealthResult,
   googleHealthStatus: initialGoogleHealthStatus,
-  initialDailyCalories,
   initialDailySleep,
-  initialDailySteps,
   withingsResult,
   withingsStatus: initialWithingsStatus,
 }: {
   entries: HealthEntryView[]
+  initialFitness: ReturnType<typeof fitnessChartData>
   goals: HealthGoalsView
   googleHealthResult?: string
   googleHealthStatus: GoogleHealthStatus
-  initialDailyCalories: DailyCaloriesPoint[]
   initialDailySleep: DailySleepPoint[]
-  initialDailySteps: DailyStepsPoint[]
   withingsResult?: string
   withingsStatus: WithingsStatus
 }) {
@@ -163,13 +153,9 @@ export function HealthContent({
     : initialEntries
   const newestFirst = useMemo(() => [...entries].reverse().slice(0, 10), [entries])
   const [editingEntry, setEditingEntry] = useState<HealthEntryView | null>(null)
-  const [chartRange, setChartRange] = useState<ChartRange>("max")
-  const [caloriesRange, setCaloriesRange] = useState<ChartRange>("1w")
-  const [stepsRange, setStepsRange] = useState<ChartRange>("1w")
-  const [sleepRange, setSleepRange] = useState<ChartRange>("1m")
+  const [chartRange, setChartRange] = useState<ChartRange>("1w")
   const [googleHealthStatus, setGoogleHealthStatus] = useState(initialGoogleHealthStatus)
-  const [dailyCalories, setDailyCalories] = useState(initialDailyCalories)
-  const [dailySteps, setDailySteps] = useState(initialDailySteps)
+  const [fitness, setFitness] = useState(initialFitness)
   const [dailySleep, setDailySleep] = useState(initialDailySleep)
   const [googleHealthSyncState, setGoogleHealthSyncState] = useState<HealthSyncState>(
     initialGoogleHealthStatus.state === "connected" ? "syncing" : "idle"
@@ -191,8 +177,13 @@ export function HealthContent({
   const googleHealthSyncStarted = useRef(false)
   const withingsSyncStarted = useRef(false)
   const chartEntries = useMemo(
-    () => filterChartRange(entries, chartRange, (entry) => entry.date),
-    [chartRange, entries]
+    () => chartRange === "1w"
+      ? fitness.dates.map(date => entries.find(entry => entry.date === date) ?? {
+        date, id: null, weightKg: null, bodyFatPercent: null, muscleMassKg: null, waistCm: null,
+        bloodPressure1: null, bloodPressure2: null, updatedAt: "",
+      })
+      : filterChartRange(entries, chartRange, entry => entry.date),
+    [chartRange, entries, fitness.dates]
   )
   const bloodPressureScale = chartScale([
     ...chartEntries.flatMap((entry) => [entry.bloodPressure1, entry.bloodPressure2]),
@@ -201,7 +192,7 @@ export function HealthContent({
   ])
 
   useEffect(() => {
-    if (googleHealthStatus.state !== "connected" || googleHealthSyncStarted.current) return
+    if ((googleHealthStatus.state !== "connected" && googleHealthStatus.state !== "scope_update_required") || googleHealthSyncStarted.current) return
     googleHealthSyncStarted.current = true
 
     void syncGoogleHealthAction().then((result) => {
@@ -211,9 +202,8 @@ export function HealthContent({
         return
       }
 
-      setDailyCalories(result.calories)
+      setFitness(result.fitness)
       setDailySleep(result.sleep)
-      setDailySteps(result.steps)
       setGoogleHealthStatus(result.status)
       setGoogleHealthSyncState("synced")
       setGoogleHealthSyncMessage(
@@ -224,6 +214,7 @@ export function HealthContent({
             : result.updatedBurnedCalorieDays > 0
                 || result.updatedStepDays > 0
                 || result.updatedSleepIntervals > 0
+                || result.updatedPulseDays > 0
               ? "Google-Health-Daten wurden aktualisiert."
               : "Keine neuen Gesundheitsdaten gefunden."
       )
@@ -258,6 +249,11 @@ export function HealthContent({
     <DashboardFrame
       actions={
         <>
+          <a aria-label="Messwoche als CSV herunterladen" title="Messwoche als CSV herunterladen"
+            className="grid size-10 place-items-center rounded-md text-white/70 hover:bg-white/10 hover:text-white"
+            href="/myDashboard/health/export" download>
+            <Download className="size-4" />
+          </a>
           <HealthEntryDialog entries={entries} />
           <HealthApiActions
             googleHealthResult={googleHealthResult}
@@ -275,18 +271,7 @@ export function HealthContent({
     >
       <div className="flex flex-col gap-10 sm:gap-12">
         <section className="grid w-full grid-cols-1 gap-10 sm:gap-12 lg:grid-cols-2">
-          <DailyCaloriesChartCard
-            entries={dailyCalories}
-            onRangeChange={setCaloriesRange}
-            range={caloriesRange}
-          />
-
-          <DailyStepsChartCard
-            entries={dailySteps}
-            onRangeChange={setStepsRange}
-            range={stepsRange}
-          />
-
+          <div className="min-w-0 lg:col-span-2"><FitnessChart week={fitness} /></div>
           {singleMetrics.map((metric) => (
             <HealthChartSection
               action={
@@ -314,8 +299,9 @@ export function HealthContent({
 
           <DailySleepChartCard
             entries={dailySleep}
-            onRangeChange={setSleepRange}
-            range={sleepRange}
+            dates={fitness.dates}
+            onRangeChange={setChartRange}
+            range={chartRange}
           />
 
           <HealthChartSection
@@ -354,8 +340,8 @@ export function HealthContent({
                 />
                 {goals.bloodPressure1 !== null ? <GoalLine color="#ef4444" value={goals.bloodPressure1} /> : null}
                 {goals.bloodPressure2 !== null ? <GoalLine color="#fb7185" value={goals.bloodPressure2} /> : null}
-                <Line connectNulls dataKey="bloodPressure1" dot={false} stroke="var(--color-bloodPressure1)" strokeWidth={2.5} type="monotone" />
-                <Line connectNulls dataKey="bloodPressure2" dot={false} stroke="var(--color-bloodPressure2)" strokeWidth={2.5} type="monotone" />
+                <Line connectNulls dataKey="bloodPressure1" dot={chartEntries.filter(e => e.bloodPressure1 !== null).length === 1} stroke="var(--color-bloodPressure1)" strokeWidth={2.5} type="monotone" />
+                <Line connectNulls dataKey="bloodPressure2" dot={chartEntries.filter(e => e.bloodPressure2 !== null).length === 1} stroke="var(--color-bloodPressure2)" strokeWidth={2.5} type="monotone" />
               </LineChart>
             </ChartContainer>
           </HealthChartSection>
@@ -430,6 +416,88 @@ export function HealthContent({
   )
 }
 
+const phaseColors: Record<FitnessPhase, string> = {
+  gain: "#45c456", recovery: "#8bc7ff", neutral: "#a1a1aa", workout: "#f5c778", lose: "#fb7185",
+}
+const fitnessModes = [
+  { label: "Punkte", shortLabel: "Punkte", value: "points" },
+  { label: "Puls", shortLabel: "Puls", value: "bpm" },
+  { label: "Trend", shortLabel: "Trend", value: "trend" },
+] as const
+const phases = Object.keys(phaseColors) as FitnessPhase[]
+
+function FitnessChart({ week }: { week: ReturnType<typeof fitnessChartData> }) {
+  const [mode, setMode] = useState<"points" | "bpm" | "trend">("points")
+  const data = useMemo(() => week.samples.map((row, i, all) => {
+    const next = all[i + 1]
+    const prev = all[i - 1]
+    const value = mode === "bpm" ? row.bpm : row.points
+    const colorKey = mode === "bpm" ? "zone" : "phase"
+    return { ...row, value, colorPhase: row[colorKey], isolated: !next?.phase && !prev?.phase,
+      ...Object.fromEntries(phases.map(phase => [phase, row[colorKey] && (row[colorKey] === phase || next?.[colorKey] === phase) ? value : null])),
+    }
+  }), [week.samples, mode])
+  const maxBpm = week.maxBpmByDay[6]
+  const birthdayIndex = week.maxBpmByDay.findIndex(max => max !== week.maxBpmByDay[0])
+  const change = birthdayIndex < 0 ? week.end : zurichDayStart(week.dates[birthdayIndex])
+  const thresholdPeriods = [[week.start, change, week.maxBpmByDay[0]]]
+  if (change < week.end) thresholdPeriods.push([change, week.end, maxBpm])
+  return (
+    <HealthChartSection title="Fitness-Level" action={
+      <DataRangeToggle ariaLabel="Fitnessanzeige" options={[...fitnessModes]} range={mode} onRangeChange={setMode} />
+    }>
+      {!data.length ? (
+        <div className={cn(dashboardChartClassName, "grid place-items-center text-center text-sm text-white/50")}>Noch keine Pulsmessungen für diese Woche.</div>
+      ) : (
+        <ChartContainer className={dashboardChartClassName} config={{ pointsPerDay: { label: "Trainingspunkte / Tag", color: "#8bc7ff" } }}>
+          {mode === "trend" ? (
+            <LineChart accessibilityLayer data={week.trend} margin={{ top: 12, right: 12, bottom: 4, left: 0 }}>
+              <CartesianGrid stroke="rgba(255,255,255,0.08)" vertical={false} />
+              <XAxis dataKey="date" tickFormatter={formatChartDate} axisLine={false} tickLine={false} />
+              <YAxis width={40} axisLine={false} tickLine={false} />
+              <ChartTooltip content={<ChartTooltipContent labelFormatter={formatChartDate} />} />
+              <Line dataKey="pointsPerDay" stroke="#8bc7ff" strokeWidth={2.5} dot={{ r: 2 }} isAnimationActive={false} />
+            </LineChart>
+          ) : (
+            <LineChart accessibilityLayer data={data} margin={{ top: 12, right: 12, bottom: 4, left: 0 }}>
+              <CartesianGrid stroke="rgba(255,255,255,0.08)" vertical={false} />
+              <XAxis dataKey="at" type="number" scale="time" domain={[week.start, week.end]} minTickGap={32}
+                tickFormatter={v => chartDateFormatter.format(v)} axisLine={false} tickLine={false} tickMargin={10} />
+              <YAxis width={40} domain={mode === "bpm" ? [
+                (min: number) => Math.floor(Math.min(min, maxBpm * 0.35)),
+                (max: number) => Math.ceil(Math.max(max, week.maxBpmByDay[0] * 0.6)),
+              ] : ["auto", "auto"]} axisLine={false} tickLine={false} allowDecimals={false} />
+              {mode === "bpm" && [0.35, 0.6].flatMap(fraction =>
+                thresholdPeriods.map(([from, to, max]) =>
+                  <ReferenceLine key={from + "-" + fraction} segment={[{ x: from, y: max * fraction }, { x: to, y: max * fraction }]}
+                    stroke={fraction < 0.5 ? phaseColors.recovery : phaseColors.gain} ifOverflow="extendDomain" strokeDasharray="5 4" />
+                )
+              )}
+              <ChartTooltip cursor={{ stroke: "rgba(255,255,255,.18)" }} content={({ active, payload }) => {
+                const row = payload?.[0]?.payload as (typeof data)[number] | undefined
+                if (!active || !row?.phase || row.bpm === null || row.points === null) return null
+                const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(row.at)
+                const max = week.maxBpmByDay[week.dates.indexOf(date)]
+                return <div className="rounded-lg border border-white/10 bg-background/95 px-3 py-2 text-xs leading-5">
+                  <div>{dateTimeFormatter.format(row.at)}</div>
+                  <strong style={{ color: phaseColors[row.phase] }}>{phaseLabels[row.phase]}</strong>
+                  <div>Level {1 + Math.floor(row.points / 100)} · {decimalFormatter.format(row.points)} Punkte</div>
+                  <div>{decimalFormatter.format(row.bpm)} bpm · {Math.round(row.bpm / max * 100)} % HFmax</div>
+                  {mode === "bpm" && <div>Pulszone {phaseLabels[row.zone!]}</div>}
+                </div>
+              }} />
+              {phases.map(phase => <Line key={phase} dataKey={phase} stroke={phaseColors[phase]} strokeWidth={2.5} dot={false} activeDot={false} isAnimationActive={false} />)}
+              {data.filter(row => row.isolated && row.value !== null && row.phase).map(row =>
+                <ReferenceDot key={row.at} x={row.at} y={row.value!} r={2.5} stroke="none" fill={phaseColors[row.colorPhase!]} />
+              )}
+            </LineChart>
+          )}
+        </ChartContainer>
+      )}
+    </HealthChartSection>
+  )
+}
+
 function SingleMetricChart({
   entries,
   goal,
@@ -474,7 +542,7 @@ function SingleMetricChart({
         <Area
           connectNulls
           dataKey={metric.key}
-          dot={false}
+          dot={entries.filter(e => e[metric.key] !== null).length === 1}
           fill={`url(#${gradientId})`}
           fillOpacity={1}
           stroke={`var(--color-${metric.key})`}
@@ -486,186 +554,20 @@ function SingleMetricChart({
   )
 }
 
-function DailyCaloriesChartCard({
-  entries,
-  onRangeChange,
-  range,
-}: {
-  entries: DailyCaloriesPoint[]
-  onRangeChange: (range: ChartRange) => void
-  range: ChartRange
-}) {
-  const chartEntries = filterChartRange(entries, range, (entry) => entry.date)
-  const hasData = chartEntries.some((entry) => entry.burned !== null)
-  const scale = chartScale(chartEntries.map((entry) => entry.burned))
-
-  return (
-    <HealthChartSection
-      action={
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <ChangeValue value={rangeChange(chartEntries, (entry) => entry.burned)} />
-          <DataRangeToggle
-            ariaLabel="Kalorienzeitraum"
-            onRangeChange={onRangeChange}
-            options={dailyActivityRangeOptions}
-            range={range}
-          />
-        </div>
-      }
-      title="Kalorien"
-    >
-      {hasData ? (
-        <ChartContainer config={dailyActivityChartConfig} className={dashboardChartClassName}>
-          <AreaChart accessibilityLayer data={chartEntries} margin={{ top: 12, right: 8, bottom: 4, left: 0 }}>
-            <defs>
-              <linearGradient id="daily-calories-fill" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="5%" stopColor="var(--color-burned)" stopOpacity={0.42} />
-                <stop offset="95%" stopColor="var(--color-burned)" stopOpacity={0.06} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid stroke="rgba(255,255,255,0.08)" vertical={false} />
-            <XAxis
-              axisLine={false}
-              dataKey="date"
-              minTickGap={32}
-              tickFormatter={formatChartAxisDate}
-              tickLine={false}
-              tickMargin={10}
-            />
-            <YAxis
-              allowDecimals={false}
-              axisLine={false}
-              domain={scale.domain}
-              tickFormatter={formatDailyValueAxis}
-              tickLine={false}
-              width={44}
-            />
-            <ChartTooltip
-              cursor={{ stroke: "rgba(255,255,255,0.18)", strokeWidth: 1 }}
-              content={(
-                <ChartTooltipContent
-                  className="border-white/10 bg-background/95"
-                  indicator="line"
-                  labelFormatter={formatStepsTooltip}
-                />
-              )}
-            />
-            <Area
-              connectNulls
-              dataKey="burned"
-              dot={false}
-              fill="url(#daily-calories-fill)"
-              fillOpacity={1}
-              stroke="var(--color-burned)"
-              strokeWidth={2.5}
-              type="monotone"
-            />
-          </AreaChart>
-        </ChartContainer>
-      ) : (
-        <div className={`${dashboardChartClassName} grid place-items-center border border-dashed border-white/10 text-center text-white/50`}>
-          Noch keine Kaloriendaten für diesen Zeitraum vorhanden.
-        </div>
-      )}
-    </HealthChartSection>
-  )
-}
-
-function DailyStepsChartCard({
-  entries,
-  onRangeChange,
-  range,
-}: {
-  entries: DailyStepsPoint[]
-  onRangeChange: (range: ChartRange) => void
-  range: ChartRange
-}) {
-  const chartEntries = filterChartRange(entries, range, (entry) => entry.date)
-  const hasData = chartEntries.some((entry) => entry.steps !== null)
-  const scale = chartScale(chartEntries.map((entry) => entry.steps))
-
-  return (
-    <HealthChartSection
-      action={
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <ChangeValue value={rangeChange(chartEntries, (entry) => entry.steps)} />
-          <DataRangeToggle
-            ariaLabel="Schrittezeitraum"
-            onRangeChange={onRangeChange}
-            options={dailyActivityRangeOptions}
-            range={range}
-          />
-        </div>
-      }
-      title="Schritte"
-    >
-      {hasData ? (
-        <ChartContainer config={dailyActivityChartConfig} className={dashboardChartClassName}>
-          <AreaChart accessibilityLayer data={chartEntries} margin={{ top: 12, right: 8, bottom: 4, left: 0 }}>
-            <defs>
-              <linearGradient id="daily-steps-fill" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="5%" stopColor="var(--color-steps)" stopOpacity={0.42} />
-                <stop offset="95%" stopColor="var(--color-steps)" stopOpacity={0.06} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid stroke="rgba(255,255,255,0.08)" vertical={false} />
-            <XAxis
-              axisLine={false}
-              dataKey="date"
-              minTickGap={32}
-              tickFormatter={formatChartAxisDate}
-              tickLine={false}
-              tickMargin={10}
-            />
-            <YAxis
-              allowDecimals={false}
-              axisLine={false}
-              domain={scale.domain}
-              tickFormatter={formatDailyValueAxis}
-              tickLine={false}
-              width={44}
-            />
-            <ChartTooltip
-              cursor={{ stroke: "rgba(255,255,255,0.18)", strokeWidth: 1 }}
-              content={(
-                <ChartTooltipContent
-                  className="border-white/10 bg-background/95"
-                  indicator="line"
-                  labelFormatter={formatStepsTooltip}
-                />
-              )}
-            />
-            <Area
-              connectNulls
-              dataKey="steps"
-              dot={false}
-              fill="url(#daily-steps-fill)"
-              fillOpacity={1}
-              stroke="var(--color-steps)"
-              strokeWidth={2.5}
-              type="monotone"
-            />
-          </AreaChart>
-        </ChartContainer>
-      ) : (
-        <div className={`${dashboardChartClassName} grid place-items-center border border-dashed border-white/10 text-center text-white/50`}>
-          Noch keine Schrittdaten für diesen Zeitraum vorhanden.
-        </div>
-      )}
-    </HealthChartSection>
-  )
-}
-
 function DailySleepChartCard({
   entries,
+  dates,
   onRangeChange,
   range,
 }: {
+  dates: string[]
   entries: DailySleepPoint[]
   onRangeChange: (range: ChartRange) => void
   range: ChartRange
 }) {
-  const chartEntries = filterChartRange(entries, range, (entry) => entry.date)
+  const chartEntries = range === "1w"
+    ? dates.map(date => ({ date, sleepIndex: entries.find(row => row.date === date)?.sleepIndex ?? null }))
+    : filterChartRange(entries, range, entry => entry.date)
   const scale = chartScale(chartEntries.map((entry) => entry.sleepIndex))
 
   return (
@@ -683,7 +585,7 @@ function DailySleepChartCard({
       }
       title="Schlafindex"
     >
-      {chartEntries.length > 0 ? (
+      {chartEntries.some(row => row.sleepIndex !== null) ? (
         <ChartContainer config={sleepChartConfig} className={dashboardChartClassName}>
           <AreaChart accessibilityLayer data={chartEntries} margin={{ top: 12, right: 8, bottom: 4, left: 0 }}>
             <defs>
@@ -721,7 +623,7 @@ function DailySleepChartCard({
             <Area
               connectNulls
               dataKey="sleepIndex"
-              dot={false}
+              dot={chartEntries.filter(e => e.sleepIndex !== null).length === 1}
               fill="url(#sleep-index-fill)"
               fillOpacity={1}
               stroke="var(--color-sleepIndex)"
@@ -808,6 +710,7 @@ function HealthApiActions({
   const withingsResultError = withingsResultIsError(withingsResult)
   const googleMessage = googleResultError
     ? googleHealthResultMessage(googleHealthResult)!
+    : googleHealthStatus.state === "scope_update_required" ? googleHealthStatusMessage(googleHealthStatus)
     : googleHealthSyncMessage
       ?? googleHealthResultMessage(googleHealthResult)
       ?? googleHealthStatusMessage(googleHealthStatus)
@@ -821,7 +724,7 @@ function HealthApiActions({
     <>
       <HealthApiButton
         disclosure={{
-          description: "myDashboard liest Schritte, verbrannte Kalorien und Schlafintervalle aus Google Health. Die Daten werden nur für Michael Repolusks persönliche Verlaufsdarstellung in der privaten Dashboard-Datenbank gespeichert, nicht verkauft und nicht für Werbung verwendet.",
+          description: "myDashboard liest Minutenpuls, Schritte, verbrannte Kalorien und Schlafintervalle aus Google Health. Die Daten werden nur für Michael Repolusks persönliche Verlaufsdarstellung in der privaten Dashboard-Datenbank gespeichert, nicht verkauft und nicht für Werbung verwendet.",
           title: "Google Health verbinden?",
         }}
         healthy={
@@ -1245,12 +1148,6 @@ function formatStepsTooltip(value: ReactNode) {
   return stepsTooltipFormatter.format(new Date(`${String(value)}T00:00:00.000Z`))
 }
 
-function formatDailyValueAxis(value: number) {
-  return Math.abs(value) >= 1_000
-    ? `${decimalFormatter.format(value / 1_000)}k`
-    : decimalFormatter.format(value)
-}
-
 function googleHealthStatusMessage(status: GoogleHealthStatus) {
   if (status.state === "configuration_missing") {
     return `OAuth-Konfiguration fehlt: ${status.missing.join(", ")}.`
@@ -1262,7 +1159,7 @@ function googleHealthStatusMessage(status: GoogleHealthStatus) {
     return "Die Google-Health-Freigabe ist abgelaufen und muss erneuert werden."
   }
   if (status.state === "scope_update_required") {
-    return "Für Schritte, verbrannte Kalorien und Schlaf sind zusätzliche Google-Health-Freigaben nötig. Bitte einmal neu verbinden."
+    return "Für Puls, Schritte, verbrannte Kalorien und Schlaf sind zusätzliche Google-Health-Freigaben nötig. Bitte einmal neu verbinden."
   }
   if (status.lastSyncedAt) {
     return `Zuletzt synchronisiert: ${dateTimeFormatter.format(new Date(status.lastSyncedAt))}.`

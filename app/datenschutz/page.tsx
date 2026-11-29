@@ -29,11 +29,11 @@ const sections = [
   },
   {
     title: "Zugriff auf Google Health",
-    text: "Nach ausdrücklicher OAuth-Freigabe erhält das Dashboard ausschliesslich lesenden Zugriff auf Aktivitäts-, Fitness- und Schlafdaten. Konkret werden tägliche Schritte, insgesamt verbrannte Kalorien sowie Beginn und Ende von Schlafintervallen abgerufen. Das Dashboard schreibt keine Daten zu Google Health zurück.",
+    text: "Nach ausdrücklicher OAuth-Freigabe erhält das Dashboard ausschliesslich lesenden Zugriff auf Puls-, Aktivitäts-, Fitness- und Schlafdaten. Konkret werden der durchschnittliche Puls pro gemessener Minute, tägliche Schritte, insgesamt verbrannte Kalorien sowie Beginn und Ende von Schlafintervallen abgerufen. Das Dashboard schreibt keine Daten zu Google Health zurück.",
   },
   {
     title: "Verwendung und Speicherung der Health-Daten",
-    text: "Die abgerufenen Google-Health-Daten werden nur verwendet, um Michael Repolusks persönliche Gesundheitsverläufe im geschützten Dashboard darzustellen. Sie werden in einer privaten Postgres-Datenbank beim Hosting-Anbieter gespeichert. Das Google-Refresh-Token wird verschlüsselt gespeichert. Der Datenabruf setzt beim jeweils letzten gespeicherten Messpunkt fort; Verlaufsdaten werden spätestens nach einem Jahr automatisch gelöscht.",
+    text: "Die abgerufenen Google-Health-Daten werden nur verwendet, um Michael Repolusks persönliche Gesundheitsverläufe im geschützten Dashboard darzustellen. Sie werden in einer privaten Postgres-Datenbank beim Hosting-Anbieter gespeichert. Das Google-Refresh-Token wird verschlüsselt gespeichert. Für nachträglich synchronisierte Pulsmessungen wird die letzte Woche erneut abgeglichen; Verlaufsdaten werden spätestens nach einem Jahr automatisch gelöscht.",
   },
   {
     title: "Zugriff auf Withings",

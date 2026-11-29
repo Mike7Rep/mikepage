@@ -5,11 +5,11 @@ import { Suspense } from "react"
 import { getDashboardSessionStatus } from "@/lib/dashboard-auth"
 import { getHealthEntries, getHealthGoals } from "@/lib/health-data"
 import {
-  getDailyCaloriesSeries,
+  getFitnessWeek,
   getDailySleepIndexSeries,
-  getDailyStepsSeries,
   getGoogleHealthStatus,
 } from "@/lib/google-health"
+import { fitnessChartData } from "@/lib/fitness-score"
 import { getWithingsStatus } from "@/lib/withings"
 import { DashboardError } from "../_components/dashboard-error"
 import { DashboardLoadingFrame } from "../_components/dashboard-loading-frame"
@@ -57,15 +57,14 @@ async function HealthDashboardContent({
     )
   }
 
+  const params = await searchParams
   const healthData = await Promise.all([
     getHealthEntries(),
     getHealthGoals(),
-    getDailyCaloriesSeries(),
+    getFitnessWeek().then(week => fitnessChartData(week)),
     getDailySleepIndexSeries(),
-    getDailyStepsSeries(),
     getGoogleHealthStatus(),
     getWithingsStatus(),
-    searchParams,
   ]).then(
     (data) => ({ data } as const),
     (error: unknown) => ({ error } as const)
@@ -85,12 +84,10 @@ async function HealthDashboardContent({
   const [
     entries,
     goals,
-    dailyCalories,
+    fitness,
     dailySleep,
-    dailySteps,
     googleHealthStatus,
     withingsStatus,
-    params,
   ] = healthData.data
   const googleHealthResult = Array.isArray(params.googleHealth)
     ? params.googleHealth[0]
@@ -102,12 +99,11 @@ async function HealthDashboardContent({
   return (
     <HealthContent
       entries={entries}
+      initialFitness={fitness}
       goals={goals}
       googleHealthResult={googleHealthResult}
       googleHealthStatus={googleHealthStatus}
-      initialDailyCalories={dailyCalories}
       initialDailySleep={dailySleep}
-      initialDailySteps={dailySteps}
       withingsResult={withingsResult}
       withingsStatus={withingsStatus}
     />
