@@ -82,8 +82,8 @@ https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.rea
 https://www.googleapis.com/auth/googlehealth.sleep.readonly
 ```
 
-Health displays the latest 48 hours of minute-level points and pulse. At dashboard reads and
-imports it compacts older minutes into one Zurich daily trend observation and a score
+Health charts the latest 12 hours of points and pulse and retains 48 hours of minute detail.
+At dashboard reads and imports it compacts older minutes into one Zurich daily trend observation and a score
 checkpoint. The trend is mean training load across observed days in the trailing 42 calendar
 days, with up to one year of daily history. Missing days are gaps. A later visit catches up
 on missed days from Google. The protected weekly CSV at `/myDashboard/health/export`

@@ -65,6 +65,7 @@ export type FitnessState = {
 }
 
 export const fitnessDetailMs = 48 * 60 * minuteMs
+export const fitnessChartHours = 12
 export const initialFitnessState: FitnessState = {
   points: 0, reserve: 0, recoveryMinutes: 0, workoutMinutes: 0, lastMinute: null, blockLevel: 0,
 }
@@ -149,7 +150,7 @@ export function scoreFitnessDay(
 // The export and score use every original minute.
 export function fitnessChartData(week: FitnessWeek) {
   const samples: { at: number; bpm: number | null; points: number | null; phase: FitnessPhase | null; zone: FitnessMinute["zone"] | null }[] = []
-  const start = week.end - fitnessDetailMs
+  const start = week.end - fitnessChartHours * 60 * minuteMs
   const rows = week.minutes.filter(row => row.at >= start && row.at < week.end)
   for (let i = 0; i < rows.length;) {
     const first = rows[i]

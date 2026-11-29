@@ -42,20 +42,22 @@ test("missing minutes drain clocks only; workout and loss transition without a l
   close(after.at(-1)!.loss, 0.2 / 60)
 })
 
-test("48h chart keeps peaks and gaps, while expired observations still count towards the level", () => {
+test("12h chart keeps peaks and gaps, while older minutes remain in the 48h detail and level", () => {
   const start = date.getTime()
   const raw = [[0, 150], [1, 80], [2, 83], [3, 79], [4, 80], [5, 140], [16, 58]]
   const day = score(raw)
-  const end = start + 60000 + fitnessDetailMs
+  const end = start + 60000 + 12 * 3600000
   const chart = fitnessChartData({
     end, latestPoints: day.state.points, dates: [], maxBpmByDay: [], trend: [],
     minutes: day.minutes.map(m => ({ ...m, date: "2026-11-23", maxBpm: 179, zone: pulseZone(m.bpm, 179), sleeping: false })),
   })
   assert.deepEqual(chart.samples.map(r => r.bpm), [80, 83, 79, 80, 140, null, 58])
   assert.equal(chart.start, start + 60000)
-  assert.equal(chart.end - chart.start, 48 * 3600000)
+  assert.equal(chart.end - chart.start, 12 * 3600000)
   close(chart.latestPoints!, day.state.points)
-  assert.deepEqual(score(raw, initialFitnessState, start, end - fitnessDetailMs).state, day.state)
+  assert.equal(fitnessDetailMs, 48 * 3600000)
+  assert.deepEqual(score(raw, initialFitnessState, start, end - fitnessDetailMs), day)
+  assert.deepEqual(score(raw, initialFitnessState, start, chart.start).state, day.state)
 })
 
 test("daily checkpoints preserve an uninterrupted training block across midnight and a level-up", () => {

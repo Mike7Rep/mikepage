@@ -51,7 +51,7 @@ import type {
 } from "@/lib/google-health"
 import type { HealthEntryView, HealthGoalMetric, HealthGoalsView } from "@/lib/health-data"
 import { cn } from "@/lib/utils"
-import { phaseLabels, zurichDayStart, type fitnessChartData, type FitnessPhase } from "@/lib/fitness-score"
+import { fitnessChartHours, phaseLabels, zurichDayStart, type fitnessChartData, type FitnessPhase } from "@/lib/fitness-score"
 import type { WithingsStatus } from "@/lib/withings"
 import {
   createOrUpdateHealthEntryAction,
@@ -420,7 +420,7 @@ export function HealthContent({
 const phaseColors: Record<FitnessPhase, string> = {
   gain: "#45c456", recovery: "#8bc7ff", neutral: "#a1a1aa", workout: "#f5c778", lose: "#fb7185",
 }
-const fitnessTimeFormatter = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+const fitnessTimeFormatter = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit" })
 const fitnessModes = [
   { label: "Punkte", shortLabel: "Punkte", value: "points" },
   { label: "Puls", shortLabel: "Puls", value: "bpm" },
@@ -434,14 +434,17 @@ function FitnessChart({ week }: { week: ReturnType<typeof fitnessChartData> }) {
   const trend = useMemo(() => filterChartRange(week.trend, trendRange, row => row.date), [week.trend, trendRange])
   const level = Math.floor((week.latestPoints ?? 0) / 100)
   const progress = (week.latestPoints ?? 0) - level * 100
-  const data = useMemo(() => week.samples.map((row, i, all) => {
+  const data = useMemo(() => week.samples.flatMap((row, i, all) => {
     const next = all[i + 1]
-    const prev = all[i - 1]
     const value = mode === "bpm" ? row.bpm : row.points
     const colorKey = mode === "bpm" ? "zone" : "phase"
-    return { ...row, value, colorPhase: row[colorKey], isolated: !next?.phase && !prev?.phase,
-      ...Object.fromEntries(phases.map(phase => [phase, row[colorKey] && (row[colorKey] === phase || next?.[colorKey] === phase) ? value : null])),
-    }
+    const colorPhase = row[colorKey]
+    const nextPhase = next?.[colorKey]
+    const sample = { ...row, value, colorPhase, isolated: !next?.phase && !all[i - 1]?.phase }
+    if (!colorPhase) return [sample]
+    const point = { ...sample, [colorPhase]: value }
+    // At a change, end one area and start the next at the same coordinate.
+    return nextPhase && nextPhase !== colorPhase ? [point, { ...sample, [nextPhase]: value }] : [point]
   }), [week.samples, mode])
   const maxBpm = week.maxBpmByDay[6]
   const birthday = week.dates.find((_, i) => i > 0 && week.maxBpmByDay[i] !== week.maxBpmByDay[i - 1])
@@ -466,7 +469,7 @@ function FitnessChart({ week }: { week: ReturnType<typeof fitnessChartData> }) {
     </div>}>
       {(mode === "trend" ? !trend.some(row => row.pointsPerDay !== null) : !data.length) ? (
         <div className={cn(dashboardChartClassName, "grid place-items-center text-center text-sm text-white/50")}>
-          {mode === "trend" ? "Keine Tageswerte in diesem Zeitraum." : "Keine Pulsmessungen in den letzten 48 Stunden."}
+          {mode === "trend" ? "Keine Tageswerte in diesem Zeitraum." : `Keine Pulsmessungen in den letzten ${fitnessChartHours} Stunden.`}
         </div>
       ) : (
         <ChartContainer className={dashboardChartClassName} config={{ pointsPerDay: { label: "Trainingspunkte / Tag", color: "#8bc7ff" } }}>
@@ -479,10 +482,18 @@ function FitnessChart({ week }: { week: ReturnType<typeof fitnessChartData> }) {
               <Line dataKey="pointsPerDay" stroke="#8bc7ff" strokeWidth={2.5} dot={{ r: 2 }} isAnimationActive={false} />
             </LineChart>
           ) : (
-            <LineChart accessibilityLayer data={data} margin={{ top: 12, right: 12, bottom: 4, left: 0 }}>
+            <AreaChart accessibilityLayer data={data} margin={{ top: 12, right: 12, bottom: 4, left: 0 }}>
+              <defs>
+                {phases.map(phase => (
+                  <linearGradient key={phase} id={`fitness-fill-${phase}`} x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor={phaseColors[phase]} stopOpacity={0.38} />
+                    <stop offset="100%" stopColor={phaseColors[phase]} stopOpacity={0} />
+                  </linearGradient>
+                ))}
+              </defs>
               <CartesianGrid stroke="rgba(255,255,255,0.08)" vertical={false} />
               <XAxis dataKey="at" type="number" scale="time" domain={[week.start, week.end]} minTickGap={32}
-                ticks={Array.from({ length: 5 }, (_, i) => week.start + i * 12 * 3600000)}
+                ticks={Array.from({ length: 5 }, (_, i) => week.start + i * (week.end - week.start) / 4)}
                 tickFormatter={v => fitnessTimeFormatter.format(v)} axisLine={false} tickLine={false} tickMargin={10} />
               <YAxis width={40} domain={mode === "bpm" ? [0, 220] : ["auto", "auto"]}
                 allowDataOverflow={mode === "bpm"} ticks={mode === "bpm" ? [0, 55, 110, 165, 220] : undefined}
@@ -506,11 +517,14 @@ function FitnessChart({ week }: { week: ReturnType<typeof fitnessChartData> }) {
                   {mode === "bpm" && <div>Pulszone {phaseLabels[row.zone!]}</div>}
                 </div>
               }} />
-              {phases.map(phase => <Line key={phase} dataKey={phase} stroke={phaseColors[phase]} strokeWidth={2.5} dot={false} activeDot={false} isAnimationActive={false} />)}
+              {phases.map(phase => (
+                <Area key={phase} dataKey={phase} type="linear" stroke={phaseColors[phase]} strokeWidth={1.5}
+                  fill={`url(#fitness-fill-${phase})`} fillOpacity={1} dot={false} activeDot={false} isAnimationActive={false} />
+              ))}
               {data.filter(row => row.isolated && row.value !== null && row.phase).map(row =>
                 <ReferenceDot key={row.at} x={row.at} y={row.value!} r={2.5} stroke="none" fill={phaseColors[row.colorPhase!]} />
               )}
-            </LineChart>
+            </AreaChart>
           )}
         </ChartContainer>
       )}
