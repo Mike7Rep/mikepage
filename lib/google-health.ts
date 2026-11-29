@@ -2,7 +2,12 @@ import "server-only"
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypto"
 
-import { buildFitnessWeek } from "@/lib/fitness-score"
+import type { Prisma } from "@/app/generated/prisma/client"
+import {
+  estimatedMaxBpm, fitnessDate, fitnessDayTrend, fitnessDetailMs, initialFitnessState, pulseZone,
+  scoreFitnessDay, shiftFitnessDate, zurichDayStart, type DailyLoad, type FitnessDetail, type FitnessMinute,
+  type FitnessState, type FitnessWeek,
+} from "@/lib/fitness-score"
 import { prisma } from "@/lib/prisma"
 
 const GOOGLE_HEALTH_SCOPES = [
@@ -377,7 +382,6 @@ export async function syncGoogleHealthData() {
 
   const retentionStart = healthRetentionStart(now)
   await prisma.$transaction([
-    prisma.googleHealthPulseDay.deleteMany({ where: { date: { lt: retentionStart } } }),
     prisma.dailyCalorieBurn.deleteMany({ where: { date: { lt: retentionStart } } }),
     prisma.dailyStepCount.deleteMany({ where: { date: { lt: retentionStart } } }),
     prisma.googleHealthSleepInterval.deleteMany({ where: { endedAt: { lt: retentionStart } } }),
@@ -405,34 +409,130 @@ export async function syncGoogleHealthData() {
   }
 }
 
-export async function getFitnessWeek(now = new Date()) {
+const birthDate = "1985-07-07"
+type FitnessTransaction = Prisma.TransactionClient
+
+// Serialize checkpoints, retention and imports across concurrent dashboard requests.
+async function lockFitness(tx: FitnessTransaction) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(31770142)`
+}
+
+async function storeFitnessDays(
+  tx: FitnessTransaction, samples: Map<string, Map<number, number>>, first: string, last: string,
+  through: number, keepFrom: number,
+) {
+  const previous = await tx.googleHealthFitnessDay.findFirst({
+    where: { date: { lt: new Date(first) } }, orderBy: { date: "desc" }, select: { state: true },
+  })
+  let state = previous ? previous.state as unknown as FitnessState : initialFitnessState
+  const prior = await tx.googleHealthFitnessDay.findMany({
+    where: { date: { gte: new Date(shiftFitnessDate(first, -41)), lt: new Date(first) } },
+    select: { date: true, trainingLoad: true },
+  })
+  const loads: DailyLoad[] = prior.map(r => ({ date: r.date.toISOString().slice(0, 10), trainingLoad: r.trainingLoad }))
+  const rows = []
+  for (let date = first; date <= last; date = shiftFitnessDate(date, 1)) {
+    const day = scoreFitnessDay(date, samples.get(date) ?? new Map(), state, keepFrom, through, birthDate)
+    state = day.state
+    loads.push({ date, trainingLoad: day.trainingLoad })
+    rows.push({ date: new Date(date), trainingLoad: day.trainingLoad,
+      pointsPerDay: day.trainingLoad === null ? null : fitnessDayTrend(date, loads),
+      state, minutes: day.minutes, syncedThrough: new Date(Math.min(through, zurichDayStart(shiftFitnessDate(date, 1)))) })
+  }
+  // Replace the entire reconciled interval atomically, including corrected or removed observations.
+  await tx.googleHealthFitnessDay.deleteMany({ where: { date: { gte: new Date(first), lte: new Date(last) } } })
+  await tx.googleHealthFitnessDay.createMany({ data: rows })
+}
+
+async function maintainFitness(now: Date) {
+  const cutoff = Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS - fitnessDetailMs
+  await prisma.$transaction(async tx => {
+    await lockFitness(tx)
+    // Convert existing UTC buckets before retiring their raw readings, even if Google is offline.
+    const legacy = await tx.googleHealthPulseDay.findMany({ orderBy: { date: "asc" } })
+    if (legacy.length) {
+      const samples = new Map<string, Map<number, number>>()
+      for (const row of legacy) {
+        if (!Array.isArray(row.minutes)) continue
+        for (const pair of row.minutes) {
+          if (!Array.isArray(pair)) continue
+          const [offset, bpm] = pair
+          if (typeof offset !== "number" || !Number.isInteger(offset) || offset < 0 || offset >= 1440 || typeof bpm !== "number") continue
+          const at = row.date.getTime() + offset * MINUTE_MS
+          const date = fitnessDate(at)
+          if (!samples.has(date)) samples.set(date, new Map())
+          samples.get(date)!.set(at, bpm)
+        }
+      }
+      const through = Math.min(now.getTime(), Math.max(...legacy.map(r => r.syncedThrough.getTime())))
+      if (!(await tx.googleHealthFitnessDay.count())) {
+        await storeFitnessDays(tx, samples, fitnessDate(legacy[0].date.getTime()), fitnessDate(through - 1), through, cutoff)
+      }
+      await tx.googleHealthPulseDay.deleteMany()
+    }
+    const boundary = new Date(fitnessDate(cutoff))
+    await tx.googleHealthFitnessDay.deleteMany({ where: { date: { lt: healthRetentionStart(now) } } })
+    await tx.$executeRaw`UPDATE google_health_fitness_days SET minutes = '[]'::jsonb
+      WHERE date < ${boundary}::date AND minutes <> '[]'::jsonb`
+    await tx.$executeRaw`UPDATE google_health_fitness_days SET minutes = (
+        SELECT COALESCE(jsonb_agg(m ORDER BY (m->>'at')::bigint), '[]'::jsonb)
+        FROM jsonb_array_elements(minutes) m WHERE (m->>'at')::bigint >= ${BigInt(cutoff)}
+      ) WHERE date = ${boundary}::date AND (minutes->0->>'at')::bigint < ${BigInt(cutoff)}`
+  }, { timeout: 30000 })
+}
+
+export async function getFitnessWeek(now = new Date()): Promise<FitnessWeek> {
+  const clock = new Date()
+  await maintainFitness(clock)
+  const last = fitnessDate(now.getTime())
+  const dates = Array.from({ length: 7 }, (_, i) => shiftFitnessDate(last, i - 6))
+  const cutoff = Math.floor(clock.getTime() / MINUTE_MS) * MINUTE_MS - fitnessDetailMs
   const [days, sleep] = await Promise.all([
-    prisma.googleHealthPulseDay.findMany({
-      where: { date: { gte: healthRetentionStart(now), lte: now } },
-      orderBy: { date: "asc" }, select: { date: true, minutes: true },
+    prisma.googleHealthFitnessDay.findMany({
+      where: { date: { lte: new Date(last) } }, orderBy: { date: "asc" },
+      select: { date: true, minutes: true, pointsPerDay: true, state: true },
     }),
     prisma.googleHealthSleepInterval.findMany({
-      where: { endedAt: { gte: new Date(now.getTime() - 8 * DAY_MS) }, startedAt: { lt: now } },
-      orderBy: { startedAt: "asc" }, select: { startedAt: true, endedAt: true },
+      where: { endedAt: { gte: new Date(cutoff) }, startedAt: { lt: now } }, orderBy: { startedAt: "asc" },
     }),
   ])
-  return buildFitnessWeek(days, sleep, now, "1985-07-07")
+  const minutes: FitnessMinute[] = []
+  let sleepIndex = 0
+  for (const row of days) {
+    const date = row.date.toISOString().slice(0, 10)
+    if (date < dates[0]) continue
+    const maxBpm = estimatedMaxBpm(date, birthDate)
+    for (const item of row.minutes as unknown as FitnessDetail[]) {
+      if (item.at < cutoff || item.at + MINUTE_MS - 1 > now.getTime()) continue
+      while (sleepIndex < sleep.length && sleep[sleepIndex].endedAt.getTime() <= item.at) sleepIndex++
+      minutes.push({ ...item, date, maxBpm, zone: pulseZone(item.bpm, maxBpm),
+        sleeping: sleepIndex < sleep.length && sleep[sleepIndex].startedAt.getTime() < item.at + MINUTE_MS })
+    }
+  }
+  const byDate = new Map(days.map(row => [row.date.toISOString().slice(0, 10), row]))
+  const first = days[0]?.date.toISOString().slice(0, 10)
+  const trend = []
+  for (let date = first && first < dates[0] ? first : dates[0]; date <= last; date = shiftFitnessDate(date, 1)) {
+    const row = byDate.get(date)
+    trend.push({ date, pointsPerDay: row?.pointsPerDay ?? null,
+      closingPoints: row?.pointsPerDay != null ? (row.state as unknown as FitnessState).points : null })
+  }
+  const state = days.at(-1)?.state as unknown as FitnessState | undefined
+  return { dates, minutes, trend, end: Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS,
+    latestPoints: state?.lastMinute != null ? state.points : null, maxBpmByDay: dates.map(date => estimatedMaxBpm(date, birthDate)) }
 }
 
 async function syncPulseMinutes(token: string, now: Date) {
-  const latest = await prisma.googleHealthPulseDay.findFirst({
-    orderBy: { date: "desc" }, select: { date: true, syncedThrough: true },
-  })
-  if (latest && latest.date.toISOString().slice(0, 10) === now.toISOString().slice(0, 10)
-    && now.getTime() - latest.syncedThrough.getTime() < 15 * MINUTE_MS) return 0
-  // Reconcile late device uploads across the whole trial week. Catch up longer absences in chunks.
-  const lastWeek = now.getTime() - 7 * DAY_MS
-  const from = Math.max(healthRetentionStart(now).getTime(), Math.min(lastWeek, latest?.date.getTime() ?? lastWeek))
+  await maintainFitness(now)
+  const latest = await prisma.googleHealthFitnessDay.findFirst({ orderBy: { date: "desc" }, select: { syncedThrough: true } })
+  if (latest && now.getTime() - latest.syncedThrough.getTime() < 15 * MINUTE_MS) return 0
+  const cutoff = now.getTime() - fitnessDetailMs
+  const first = fitnessDate(Math.max(healthRetentionStart(now).getTime(), Math.min(cutoff, latest?.syncedThrough.getTime() ?? cutoff)))
   let count = 0
-  for (let start = Math.floor(from / DAY_MS) * DAY_MS; start < now.getTime(); start += 7 * DAY_MS) {
-    const end = Math.min(start + 7 * DAY_MS, now.getTime())
-    const days = new Map<number, Map<number, number>>()
-    for (let day = start; day < end; day += DAY_MS) days.set(day, new Map())
+  for (let date = first; zurichDayStart(date) < now.getTime(); date = shiftFitnessDate(date, 7)) {
+    const start = zurichDayStart(date)
+    const end = Math.min(zurichDayStart(shiftFitnessDate(date, 7)), now.getTime())
+    const days = new Map<string, Map<number, number>>()
     let pageToken = ""
     do {
       const response = await googleHealthFetch(new URL("https://health.googleapis.com/v4/users/me/dataTypes/heart-rate/dataPoints:rollUp"), token, {
@@ -451,19 +551,18 @@ async function syncPulseMinutes(token: string, now: Date) {
         const bpm = row.heartRate?.beatsPerMinuteAvg
         if (at < start || at >= end || at % MINUTE_MS !== 0 || typeof bpm !== "number"
           || !Number.isFinite(bpm) || bpm <= 0 || bpm > 400) continue
-        const day = Math.floor(at / DAY_MS) * DAY_MS
-        days.get(day)?.set((at - day) / MINUTE_MS, bpm)
+        const day = fitnessDate(at)
+        if (!days.has(day)) days.set(day, new Map())
+        days.get(day)!.set(at, bpm)
       }
       pageToken = page.nextPageToken ?? ""
     } while (pageToken)
-    // Write only complete, successfully paginated responses. An older concurrent sync cannot roll back a newer one.
-    await prisma.$transaction([...days].map(([day, minutes]) => {
-      const values = JSON.stringify([...minutes].sort(([a], [b]) => a - b))
-      return prisma.$executeRaw`INSERT INTO google_health_pulse_days (date, minutes, synced_through)
-        VALUES (${new Date(day)}::date, ${values}::jsonb, ${now})
-        ON CONFLICT (date) DO UPDATE SET minutes = EXCLUDED.minutes, synced_through = EXCLUDED.synced_through
-        WHERE google_health_pulse_days.synced_through < EXCLUDED.synced_through`
-    }))
+    await prisma.$transaction(async tx => {
+      await lockFitness(tx)
+      const newest = await tx.googleHealthFitnessDay.findFirst({ orderBy: { date: "desc" }, select: { syncedThrough: true } })
+      if (newest && newest.syncedThrough.getTime() >= end) return
+      await storeFitnessDays(tx, days, date, fitnessDate(end - 1), end, cutoff)
+    }, { timeout: 30000 })
     count += [...days.values()].filter(rows => rows.size > 0).length
   }
   return count

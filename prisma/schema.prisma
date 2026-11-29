@@ -119,6 +119,18 @@ model GoogleHealthPulseDay {
   @@map("google_health_pulse_days")
 }
 
+// Zurich calendar day, with the end state needed to score the following day.
+model GoogleHealthFitnessDay {
+  date          DateTime @id @db.Date
+  trainingLoad  Float?   @map("training_load")
+  pointsPerDay  Float?   @map("points_per_day")
+  state         Json
+  minutes       Json
+  syncedThrough DateTime @map("synced_through") @db.Timestamptz(3)
+
+  @@map("google_health_fitness_days")
+}
+
 model GoogleHealthSleepInterval {
   id        Int      @id @default(autoincrement())
   startedAt DateTime @map("started_at") @db.Timestamptz(3)

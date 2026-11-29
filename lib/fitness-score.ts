@@ -29,9 +29,11 @@ export type FitnessMinute = {
 }
 export type FitnessWeek = {
   dates: string[]
+  latestPoints: number | null
+  end: number
   maxBpmByDay: number[]
   minutes: FitnessMinute[]
-  trend: { date: string; pointsPerDay: number | null }[]
+  trend: { date: string; pointsPerDay: number | null; closingPoints: number | null }[]
 }
 const minuteMs = 60_000
 const dayMs = 86_400_000
@@ -57,97 +59,98 @@ export function pulseZone(bpm: number, max: number): FitnessMinute["zone"] {
   return "neutral"
 }
 
-export function buildFitnessWeek(
-  days: readonly { date: Date; minutes: unknown }[],
-  sleep: readonly { startedAt: Date; endedAt: Date }[],
-  now: Date,
-  birthDate: string,
-): FitnessWeek {
-  const today = zurichDate.format(now)
-  const todayUtc = Date.parse(today)
-  const dates = Array.from({ length: 7 }, (_, i) => new Date(todayUtc - (6 - i) * dayMs).toISOString().slice(0, 10))
-  const minutes: FitnessMinute[] = []
-  const dailyLoad = new Map<string, number>()
-  const s = fitnessSettings
-  let points = 0, reserve = 0, recoveryMinutes = 0, workoutMinutes = 0
-  let lastMinute = -Infinity, blockLevel = 0, sleepIndex = 0
-  let hour = -1, date = "", maxBpm = 0
+export type FitnessState = {
+  points: number; reserve: number; recoveryMinutes: number; workoutMinutes: number
+  lastMinute: number | null; blockLevel: number
+}
 
-  // Days and their minute pairs are stored in chronological order.
-  for (const day of days) {
-    if (!Array.isArray(day.minutes)) continue
-    for (const pair of day.minutes) {
-      if (!Array.isArray(pair)) continue
-      const [offset, bpm] = pair
-      if (!Number.isInteger(offset) || offset < 0 || offset >= 1440 ||
-        !Number.isFinite(bpm) || bpm <= 0 || bpm > 400) continue
-      const at = day.date.getTime() + offset * minuteMs
-      const minute = at / minuteMs
-      if (minute <= lastMinute || at + minuteMs - 1 > now.getTime()) continue
-      const gap = minute - lastMinute - 1
-      if (gap > 0) {
-        recoveryMinutes = Math.max(0, recoveryMinutes - gap)
-        workoutMinutes = Math.max(0, workoutMinutes - gap)
-        if (!recoveryMinutes) reserve = 0
-        blockLevel = 0
-      }
-      lastMinute = minute
-      if (Math.floor(minute / 60) !== hour) {
-        hour = Math.floor(minute / 60)
-        date = zurichDate.format(at)
-        maxBpm = estimatedMaxBpm(date, birthDate)
-      }
-      const zone = pulseZone(bpm, maxBpm)
-      let phase: FitnessPhase
-      let training = 0, gain = 0, recovered = 0, loss = 0
-      if (zone === "gain") {
-        phase = "gain"
-        blockLevel ||= 1 + Math.floor(points / 100)
-        training = bpm * s.levelFactor ** blockLevel / 100
-        gain = training * s.immediateShare
-        reserve += training - gain
-        recoveryMinutes += training * s.recoveryHoursPerPoint * 60
-        workoutMinutes += training * s.workoutHoursPerPoint * 60
-      } else {
-        blockLevel = 0
-        const low = zone === "recovery"
-        phase = recoveryMinutes > 0 ? (low ? "recovery" : "neutral") : workoutMinutes > 0 ? "workout" : "lose"
-        const speed = low ? 2 : 1
-        const protectedPart = Math.min(1, recoveryMinutes / speed)
-        const spent = protectedPart * speed
-        if (low && recoveryMinutes > 0) recovered = reserve * spent / recoveryMinutes
-        reserve -= recovered
-        recoveryMinutes = Math.max(0, recoveryMinutes - spent)
-        const workoutPart = Math.min(1 - protectedPart, Math.max(0, workoutMinutes - spent))
-        workoutMinutes = Math.max(0, workoutMinutes - spent - workoutPart)
-        loss = Math.min(points + recovered, (workoutPart * s.workoutLossPerHour
-          + (1 - protectedPart - workoutPart) * s.lossPerHour) / 60)
-        if (!recoveryMinutes) reserve = 0
-      }
-      points += gain + recovered - loss
-      dailyLoad.set(date, (dailyLoad.get(date) ?? 0) + training)
-      if (date < dates[0]) continue
-      while (sleepIndex < sleep.length && sleep[sleepIndex].endedAt.getTime() <= at) sleepIndex++
-      const sleeping = sleepIndex < sleep.length && sleep[sleepIndex].startedAt.getTime() < at + minuteMs
-      minutes.push({ at, date, bpm, maxBpm, zone, phase, sleeping, points, gain, recovered, loss, recoveryMinutes, workoutMinutes })
+export const fitnessDetailMs = 48 * 60 * minuteMs
+export const initialFitnessState: FitnessState = {
+  points: 0, reserve: 0, recoveryMinutes: 0, workoutMinutes: 0, lastMinute: null, blockLevel: 0,
+}
+export type FitnessDetail = Omit<FitnessMinute, "date" | "sleeping" | "maxBpm" | "zone">
+export type DailyLoad = { date: string; trainingLoad: number | null }
+
+export function fitnessDate(at: number) {
+  return zurichDate.format(at)
+}
+
+export function shiftFitnessDate(date: string, days: number) {
+  return new Date(Date.parse(date) + days * dayMs).toISOString().slice(0, 10)
+}
+
+export function fitnessDayTrend(date: string, loads: DailyLoad[]) {
+  const since = shiftFitnessDate(date, -41)
+  let total = 0, count = 0
+  for (const row of loads) {
+    if (row.date >= since && row.date <= date && row.trainingLoad !== null) {
+      total += row.trainingLoad
+      count++
     }
   }
+  return count ? total / count : null
+}
 
-  // Average daily load over six weeks. Unworn days are missing observations.
-  const trend = dates.map(date => {
-    const since = new Date(Date.parse(date) - 41 * dayMs).toISOString().slice(0, 10)
-    const observed = [...dailyLoad].filter(([key]) => key >= since && key <= date)
-    return { date, pointsPerDay: dailyLoad.has(date)
-      ? observed.reduce((sum, [, load]) => sum + load, 0) / observed.length : null }
-  })
-  return { dates, minutes, trend, maxBpmByDay: dates.map(d => estimatedMaxBpm(d, birthDate)) }
+export function scoreFitnessDay(
+  date: string, samples: ReadonlyMap<number, number>, previous: FitnessState, detailFrom: number, until: number, birthDate: string,
+) {
+  const minutes: FitnessDetail[] = []
+  const s = fitnessSettings
+  const maxBpm = estimatedMaxBpm(date, birthDate)
+  let { points, reserve, recoveryMinutes, workoutMinutes, lastMinute, blockLevel } = previous
+  let trainingLoad: number | null = null
+  for (const [at, bpm] of [...samples].sort(([a], [b]) => a - b)) {
+    const minute = at / minuteMs
+    if (!Number.isSafeInteger(minute) || (lastMinute !== null && minute <= lastMinute) || at + minuteMs - 1 > until ||
+        !Number.isFinite(bpm) || bpm <= 0 || bpm > 400) continue
+    const gap = lastMinute === null ? 0 : minute - lastMinute - 1
+    if (gap > 0) {
+      recoveryMinutes = Math.max(0, recoveryMinutes - gap)
+      workoutMinutes = Math.max(0, workoutMinutes - gap)
+      if (!recoveryMinutes) reserve = 0
+      blockLevel = 0
+    }
+    lastMinute = minute
+    const zone = pulseZone(bpm, maxBpm)
+    let phase: FitnessPhase
+    let training = 0, gain = 0, recovered = 0, loss = 0
+    if (zone === "gain") {
+      phase = "gain"
+      blockLevel ||= 1 + Math.floor(points / 100)
+      training = bpm * s.levelFactor ** blockLevel / 100
+      gain = training * s.immediateShare
+      reserve += training - gain
+      recoveryMinutes += training * s.recoveryHoursPerPoint * 60
+      workoutMinutes += training * s.workoutHoursPerPoint * 60
+    } else {
+      blockLevel = 0
+      const low = zone === "recovery"
+      phase = recoveryMinutes > 0 ? (low ? "recovery" : "neutral") : workoutMinutes > 0 ? "workout" : "lose"
+      const speed = low ? 2 : 1
+      const protectedPart = Math.min(1, recoveryMinutes / speed)
+      const spent = protectedPart * speed
+      if (low && recoveryMinutes > 0) recovered = reserve * spent / recoveryMinutes
+      reserve -= recovered
+      recoveryMinutes = Math.max(0, recoveryMinutes - spent)
+      const workoutPart = Math.min(1 - protectedPart, Math.max(0, workoutMinutes - spent))
+      workoutMinutes = Math.max(0, workoutMinutes - spent - workoutPart)
+      loss = Math.min(points + recovered, (workoutPart * s.workoutLossPerHour
+        + (1 - protectedPart - workoutPart) * s.lossPerHour) / 60)
+      if (!recoveryMinutes) reserve = 0
+    }
+    points += gain + recovered - loss
+    trainingLoad = (trainingLoad ?? 0) + training
+    if (at >= detailFrom) minutes.push({ at, bpm, phase, points, gain, recovered, loss, recoveryMinutes, workoutMinutes })
+  }
+  return { state: { points, reserve, recoveryMinutes, workoutMinutes, lastMinute, blockLevel }, trainingLoad, minutes }
 }
 
 // Keep each phase transition, gap and five-minute pulse extremes for the chart.
 // The export and score use every original minute.
-export function fitnessChartData(week: FitnessWeek, now = new Date()) {
+export function fitnessChartData(week: FitnessWeek) {
   const samples: { at: number; bpm: number | null; points: number | null; phase: FitnessPhase | null; zone: FitnessMinute["zone"] | null }[] = []
-  const rows = week.minutes
+  const start = week.end - fitnessDetailMs
+  const rows = week.minutes.filter(row => row.at >= start && row.at < week.end)
   for (let i = 0; i < rows.length;) {
     const first = rows[i]
     if (i > 0 && first.at - rows[i - 1].at > minuteMs) {
@@ -166,5 +169,5 @@ export function fitnessChartData(week: FitnessWeek, now = new Date()) {
     }
     i = last + 1
   }
-  return { dates: week.dates, maxBpmByDay: week.maxBpmByDay, samples, start: zurichDayStart(week.dates[0]), end: now.getTime(), trend: week.trend }
+  return { dates: week.dates, maxBpmByDay: week.maxBpmByDay, samples, start, end: week.end, latestPoints: week.latestPoints, trend: week.trend }
 }

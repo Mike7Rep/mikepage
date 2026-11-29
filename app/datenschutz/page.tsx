@@ -33,7 +33,7 @@ const sections = [
   },
   {
     title: "Verwendung und Speicherung der Health-Daten",
-    text: "Die abgerufenen Google-Health-Daten werden nur verwendet, um Michael Repolusks persönliche Gesundheitsverläufe im geschützten Dashboard darzustellen. Sie werden in einer privaten Postgres-Datenbank beim Hosting-Anbieter gespeichert. Das Google-Refresh-Token wird verschlüsselt gespeichert. Für nachträglich synchronisierte Pulsmessungen wird die letzte Woche erneut abgeglichen; Verlaufsdaten werden spätestens nach einem Jahr automatisch gelöscht.",
+    text: "Die abgerufenen Google-Health-Daten werden nur verwendet, um Michael Repolusks persönliche Gesundheitsverläufe im geschützten Dashboard darzustellen. Sie werden in einer privaten Postgres-Datenbank beim Hosting-Anbieter gespeichert. Das Google-Refresh-Token wird verschlüsselt gespeichert. Beim Abruf und bei der Synchronisierung werden Puls- und Punktedetails auf die letzten 48 Stunden begrenzt. Tageswerte und der für die Fortsetzung benötigte Punktestand werden bis zu einem Jahr aufbewahrt.",
   },
   {
     title: "Zugriff auf Withings",

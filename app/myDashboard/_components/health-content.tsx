@@ -26,6 +26,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { Progress } from "@/components/ui/progress"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
@@ -419,6 +420,7 @@ export function HealthContent({
 const phaseColors: Record<FitnessPhase, string> = {
   gain: "#45c456", recovery: "#8bc7ff", neutral: "#a1a1aa", workout: "#f5c778", lose: "#fb7185",
 }
+const fitnessTimeFormatter = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
 const fitnessModes = [
   { label: "Punkte", shortLabel: "Punkte", value: "points" },
   { label: "Puls", shortLabel: "Puls", value: "bpm" },
@@ -428,6 +430,10 @@ const phases = Object.keys(phaseColors) as FitnessPhase[]
 
 function FitnessChart({ week }: { week: ReturnType<typeof fitnessChartData> }) {
   const [mode, setMode] = useState<"points" | "bpm" | "trend">("points")
+  const [trendRange, setTrendRange] = useState<ChartRange>("1w")
+  const trend = useMemo(() => filterChartRange(week.trend, trendRange, row => row.date), [week.trend, trendRange])
+  const level = Math.floor((week.latestPoints ?? 0) / 100)
+  const progress = (week.latestPoints ?? 0) - level * 100
   const data = useMemo(() => week.samples.map((row, i, all) => {
     const next = all[i + 1]
     const prev = all[i - 1]
@@ -438,20 +444,34 @@ function FitnessChart({ week }: { week: ReturnType<typeof fitnessChartData> }) {
     }
   }), [week.samples, mode])
   const maxBpm = week.maxBpmByDay[6]
-  const birthdayIndex = week.maxBpmByDay.findIndex(max => max !== week.maxBpmByDay[0])
-  const change = birthdayIndex < 0 ? week.end : zurichDayStart(week.dates[birthdayIndex])
-  const thresholdPeriods = [[week.start, change, week.maxBpmByDay[0]]]
-  if (change < week.end) thresholdPeriods.push([change, week.end, maxBpm])
+  const birthday = week.dates.find((_, i) => i > 0 && week.maxBpmByDay[i] !== week.maxBpmByDay[i - 1])
+  const change = birthday ? zurichDayStart(birthday) : 0
+  const thresholdPeriods = change > week.start && change < week.end
+    ? [[week.start, change, week.maxBpmByDay[0]], [change, week.end, maxBpm]]
+    : [[week.start, week.end, maxBpm]]
   return (
-    <HealthChartSection title="Fitness-Level" action={
+    <HealthChartSection title={<span className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      Fitness-Level
+      {week.latestPoints !== null && <span className="flex items-center gap-2 text-sm font-medium tabular-nums"
+        title={`Level ${level} · ${decimalFormatter.format(progress)} von 100 Punkten`}>
+        <span>{level}</span>
+        <Progress className="h-2 w-20 bg-white/15 sm:w-28" value={progress}
+          aria-label={`Fortschritt von Level ${level} zu Level ${level + 1}`}
+          getValueLabel={() => `${decimalFormatter.format(progress)} von 100 Punkten`} />
+        <span className="text-white/60">{level + 1}</span>
+      </span>}
+    </span>} action={<div className="flex flex-wrap items-center justify-end gap-2">
       <DataRangeToggle ariaLabel="Fitnessanzeige" options={[...fitnessModes]} range={mode} onRangeChange={setMode} />
-    }>
-      {!data.length ? (
-        <div className={cn(dashboardChartClassName, "grid place-items-center text-center text-sm text-white/50")}>Noch keine Pulsmessungen für diese Woche.</div>
+      {mode === "trend" && <DataRangeToggle ariaLabel="Trendzeitraum" options={chartRangeOptions} range={trendRange} onRangeChange={setTrendRange} />}
+    </div>}>
+      {(mode === "trend" ? !trend.some(row => row.pointsPerDay !== null) : !data.length) ? (
+        <div className={cn(dashboardChartClassName, "grid place-items-center text-center text-sm text-white/50")}>
+          {mode === "trend" ? "Keine Tageswerte in diesem Zeitraum." : "Keine Pulsmessungen in den letzten 48 Stunden."}
+        </div>
       ) : (
         <ChartContainer className={dashboardChartClassName} config={{ pointsPerDay: { label: "Trainingspunkte / Tag", color: "#8bc7ff" } }}>
           {mode === "trend" ? (
-            <LineChart accessibilityLayer data={week.trend} margin={{ top: 12, right: 12, bottom: 4, left: 0 }}>
+            <LineChart accessibilityLayer data={trend} margin={{ top: 12, right: 12, bottom: 4, left: 0 }}>
               <CartesianGrid stroke="rgba(255,255,255,0.08)" vertical={false} />
               <XAxis dataKey="date" tickFormatter={formatChartDate} axisLine={false} tickLine={false} />
               <YAxis width={40} axisLine={false} tickLine={false} />
@@ -462,15 +482,15 @@ function FitnessChart({ week }: { week: ReturnType<typeof fitnessChartData> }) {
             <LineChart accessibilityLayer data={data} margin={{ top: 12, right: 12, bottom: 4, left: 0 }}>
               <CartesianGrid stroke="rgba(255,255,255,0.08)" vertical={false} />
               <XAxis dataKey="at" type="number" scale="time" domain={[week.start, week.end]} minTickGap={32}
-                tickFormatter={v => chartDateFormatter.format(v)} axisLine={false} tickLine={false} tickMargin={10} />
-              <YAxis width={40} domain={mode === "bpm" ? [
-                (min: number) => Math.floor(Math.min(min, maxBpm * 0.35)),
-                (max: number) => Math.ceil(Math.max(max, week.maxBpmByDay[0] * 0.6)),
-              ] : ["auto", "auto"]} axisLine={false} tickLine={false} allowDecimals={false} />
+                ticks={Array.from({ length: 5 }, (_, i) => week.start + i * 12 * 3600000)}
+                tickFormatter={v => fitnessTimeFormatter.format(v)} axisLine={false} tickLine={false} tickMargin={10} />
+              <YAxis width={40} domain={mode === "bpm" ? [0, 220] : ["auto", "auto"]}
+                allowDataOverflow={mode === "bpm"} ticks={mode === "bpm" ? [0, 55, 110, 165, 220] : undefined}
+                axisLine={false} tickLine={false} allowDecimals={false} />
               {mode === "bpm" && [0.35, 0.6].flatMap(fraction =>
                 thresholdPeriods.map(([from, to, max]) =>
                   <ReferenceLine key={from + "-" + fraction} segment={[{ x: from, y: max * fraction }, { x: to, y: max * fraction }]}
-                    stroke={fraction < 0.5 ? phaseColors.recovery : phaseColors.gain} ifOverflow="extendDomain" strokeDasharray="5 4" />
+                    stroke={fraction < 0.5 ? phaseColors.recovery : phaseColors.gain} strokeDasharray="5 4" />
                 )
               )}
               <ChartTooltip cursor={{ stroke: "rgba(255,255,255,.18)" }} content={({ active, payload }) => {
@@ -481,7 +501,7 @@ function FitnessChart({ week }: { week: ReturnType<typeof fitnessChartData> }) {
                 return <div className="rounded-lg border border-white/10 bg-background/95 px-3 py-2 text-xs leading-5">
                   <div>{dateTimeFormatter.format(row.at)}</div>
                   <strong style={{ color: phaseColors[row.phase] }}>{phaseLabels[row.phase]}</strong>
-                  <div>Level {1 + Math.floor(row.points / 100)} · {decimalFormatter.format(row.points)} Punkte</div>
+                  <div>Level {Math.floor(row.points / 100)} · {decimalFormatter.format(row.points)} Punkte</div>
                   <div>{decimalFormatter.format(row.bpm)} bpm · {Math.round(row.bpm / max * 100)} % HFmax</div>
                   {mode === "bpm" && <div>Pulszone {phaseLabels[row.zone!]}</div>}
                 </div>
@@ -846,7 +866,7 @@ function HealthChartSection({
 }: {
   action: ReactNode
   children: ReactNode
-  title: string
+  title: ReactNode
 }) {
   return (
     <section className="w-full">
@@ -855,7 +875,7 @@ function HealthChartSection({
           <CardTitle className="min-w-0 text-xl font-bold tracking-[0] text-white uppercase">
             {title}
           </CardTitle>
-          <div className="ml-auto max-w-full shrink-0">{action}</div>
+          <div className="ml-auto max-w-full min-w-0">{action}</div>
         </CardHeader>
         <CardContent className="px-0 md:px-4">
           {children}

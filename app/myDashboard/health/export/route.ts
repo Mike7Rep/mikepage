@@ -23,9 +23,10 @@ export async function GET(request: Request) {
   const [week, entries, sleep] = await Promise.all([getFitnessWeek(end), getHealthEntries(), getDailySleepIndexSeries()])
   const csv = ["Datum_Zuerich;Minute_UTC;Puls_bpm;HFmax_geschaetzt;Pulszone;Phase;Schlafintervall;GAIN_sofort;Erholungspunkte;Verlust;Gesamtpunkte;Erholung_rest_min;Workout_rest_min;Trainingspunkte_pro_Messtag_42T;Schlafindex_Tag;Gewicht_Tag_kg;Fett_Tag_Prozent;Muskelmasse_Tag_kg"]
   let i = 0
-  for (const [index, date] of week.dates.entries()) {
+  for (const date of week.dates) {
     const body = entries.find(row => row.date === date)
-    const daily = [week.trend[index].pointsPerDay, sleep.find(row => row.date === date)?.sleepIndex,
+    const summary = week.trend.find(row => row.date === date)
+    const daily = [summary?.pointsPerDay, sleep.find(row => row.date === date)?.sleepIndex,
       body?.weightKg, body?.bodyFatPercent, body?.muscleMassKg]
     const first = i
     while (week.minutes[i]?.date === date) {
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
         ...daily]
       csv.push(values.map(v => typeof v === "number" ? Number(v.toFixed(6)) : v).join(";"))
     }
-    if (first === i) csv.push([date, ...Array(12).fill(""), ...daily].join(";"))
+    if (first === i) csv.push([date, ...Array(9).fill(""), summary?.closingPoints, "", "", ...daily].join(";"))
   }
   return new Response("\uFEFF" + csv.join("\r\n"), { headers: {
     ...headers, "Content-Type": "text/csv; charset=utf-8",

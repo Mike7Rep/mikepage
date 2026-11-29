@@ -82,12 +82,13 @@ https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.rea
 https://www.googleapis.com/auth/googlehealth.sleep.readonly
 ```
 
-Health reconciles at least the last seven days of minute-average heart rate when opened.
-UTC minute means are retained independently of the fitness formula for up to one year.
-The private weekly CSV at `/myDashboard/health/export` includes measured minutes, pulse zones,
-scoring phases and the matching Zurich day's Withings readings. A date with no pulse still
-has a row. Retrieve a previous week with `?bis=YYYY-MM-DD` (inclusive Zurich date). Blank readings mean missing data. Daily scale values repeat across that day's minutes.
-The trend is mean daily training load across observed days in the trailing 42 calendar days.
+Health displays the latest 48 hours of minute-level points and pulse. At dashboard reads and
+imports it compacts older minutes into one Zurich daily trend observation and a score
+checkpoint. The trend is mean training load across observed days in the trailing 42 calendar
+days, with up to one year of daily history. Missing days are gaps. A later visit catches up
+on missed days from Google. The protected weekly CSV at `/myDashboard/health/export`
+includes available detail, daily trend and Zurich day's Withings readings. Older days have
+one summary row with closing points. Use `?bis=YYYY-MM-DD` for a past week's end date.
 
 Verify ownership of `michael-repolusk.com`, publish the OAuth
 app and submit the restricted scopes for verification if Google requests it.
