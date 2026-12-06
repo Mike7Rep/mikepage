@@ -1,93 +1,156 @@
 [
   {
+    "id": "personal",
+    "title": "Michael Repolusk",
+    "year": 2026,
+    "href": "https://www.sirego.ch/#team",
+    "image": "/images/projects/screens/personal.webp"
+  },
+  {
+    "id": "sirego",
+    "title": "Sirego",
+    "year": 2026,
+    "href": "https://www.sirego.ch/",
+    "image": "/images/projects/screens/sirego.webp"
+  },
+  {
+    "id": "projects",
+    "title": "Sirego Projects",
+    "year": 2026,
+    "href": "https://projects.sirego.ch/master",
+    "image": "/images/projects/screens/projects.webp"
+  },
+  {
+    "id": "realbim",
+    "title": "realBIM",
+    "year": 2026,
+    "href": "https://www.sirego.ch/realbim",
+    "image": "/images/projects/screens/realbim-browser.webp"
+  },
+  {
     "id": "novartis",
     "title": "Novartis",
-    "description": "Wir modellieren die Deckensegel und Anschlussleitungen in Revit und erarbeiten die Rohrfeinverteilung. Daraus erstellen wir Ausführungs- und Bohrpläne sowie detaillierte Rohrleitungspläne und Isometrien für die Montage.",
-    "scene": "novartis",
+    "year": 2026,
+    "href": "https://www.sirego.ch/projekte/novartis",
     "image": "/images/projects/models/novartis.webp"
   },
   {
     "id": "maison-de-la-sante",
     "title": "Maison de la Santé",
-    "description": "Wir modellieren die Deckensegel, Rohranschlüsse und Raumlüftungsanschlüsse in Revit und koordinieren die Gebäudetechnik in 3D. Daraus erstellen wir Ausführungspläne, Bohrpläne und Rohrfeinverteilungspläne für die Montage.",
-    "scene": "maison",
+    "year": 2026,
+    "href": "https://www.sirego.ch/projekte/maison-de-la-sante",
     "image": "/images/projects/models/maison-de-la-sante.webp"
   },
   {
     "id": "hotel-hyatt",
     "title": "Park Hyatt Zürich",
-    "description": "Wir unterstützten die Erstellung der Ausführungspläne für die Lüftung in Revit.",
-    "scene": "hyatt",
+    "year": 2026,
+    "href": "https://www.sirego.ch/projekte/hotel-hyatt",
     "image": "/images/projects/models/hotel-hyatt.webp"
   },
   {
     "id": "snf",
     "title": "SNF Wankdorf",
-    "description": "Wir modellierten die Deckensegel und die Rohrfeinverteilung in Revit und erstellten die Bohrpläne sowie die Ausführungspläne der Kühldecken.",
-    "scene": "snf",
+    "year": 2026,
+    "href": "https://www.sirego.ch/projekte/snf",
     "image": "/images/projects/models/snf.webp"
   },
   {
     "id": "wache-nord",
     "title": "Wache Nord",
-    "description": "Wir modellierten die Deckensegel in Revit und erstellten die zugehörigen Rohranschlüsse im Modell.",
-    "scene": "wacheNord",
+    "year": 2026,
+    "href": "https://www.sirego.ch/projekte/wache-nord",
     "image": "/images/projects/models/wache-nord.webp"
+  },
+  {
+    "id": "cas-ux",
+    "title": "CAS UX & Digital Experience Design (laufend)",
+    "year": 2026,
+    "href": "/cv#lebenslauf",
+    "image": null
+  },
+  {
+    "id": "crm",
+    "title": "Sirego CRM",
+    "year": 2026,
+    "href": "https://www.sirego.ch/crm",
+    "image": "/images/projects/screens/crm-dashboard.webp"
   },
   {
     "id": "rocket-tigerli",
     "title": "Rocket Tigerli",
-    "description": "Koordination HKLSE und Sprinkler sowie Modellierung der Lüftung in der Phase Bauprojekt, 2025.\n\nPersönlicher Projektbeitrag von Michael Repolusk, erbracht vor seiner Zeit bei SIREGO.",
-    "scene": "rocketTigerli",
+    "year": 2025,
+    "href": "https://www.sirego.ch/projekte/rocket-tigerli",
     "image": "/images/projects/models/rocket-tigerli.webp"
   },
   {
     "id": "areon-chur",
     "title": "AREON Chur",
-    "description": "HKLSE-Koordination, Modellierung der Lüftungs- und Sprinkleranlagen sowie Aussparungsplanung.\n\nPersönlicher Projektbeitrag von Michael Repolusk, erbracht ausserhalb von SIREGO.",
-    "scene": "areon",
+    "year": 2025,
+    "href": "https://www.sirego.ch/projekte/areon-chur",
     "image": "/images/projects/models/areon-chur.webp"
   },
   {
     "id": "the-brick-80",
     "title": "The Brick 80",
-    "description": "Projektleitung Lüftung, Koordination HKLSE und Sprinkler sowie Fachbauleitung Lüftung. Begleitung vom Bauprojekt bis zur Ausführung.\n\nPersönlicher Projektbeitrag von Michael Repolusk, erbracht vor seiner Zeit bei SIREGO.",
-    "scene": "brick",
+    "year": 2024,
+    "href": "https://www.sirego.ch/projekte/the-brick-80",
     "image": "/images/projects/models/the-brick-80.webp"
   },
   {
     "id": "talstation-unterwasser",
     "title": "Talstation Unterwasser",
-    "description": "Michael Repolusk übernahm vor seiner Zeit bei SIREGO die HKLS-Koordination, die Aussparungs- und Ausführungsplanung sowie die Fachbauleitung HKLS.",
-    "scene": "unterwasser",
+    "year": 2024,
+    "href": "https://www.sirego.ch/projekte/talstation-unterwasser",
     "image": "/images/projects/models/talstation-unterwasser.webp"
   },
   {
     "id": "theilerhaus-zug",
     "title": "Theilerhaus Zug",
-    "description": "Michael Repolusk verantwortete vor seiner Zeit bei SIREGO die Koordination im BIM-Pilotprojekt und die Aussparungspläne. Er übernahm die Fachbauleitung Lüftung und die stellvertretende Projektleitung.",
-    "scene": "theilerhaus",
+    "year": 2024,
+    "href": "https://www.sirego.ch/projekte/theilerhaus-zug",
     "image": "/images/projects/models/theilerhaus-zug.webp"
   },
   {
     "id": "wohnpark-buchholzstrasse",
     "title": "Wohnpark Buchholzstrasse",
-    "description": null,
-    "scene": null,
+    "year": 2023,
+    "href": "https://www.sirego.ch/projekte/wohnpark-buchholzstrasse",
     "image": "/images/projects/models/wohnpark-buchholzstrasse.webp"
+  },
+  {
+    "id": "cas-vdc",
+    "title": "CAS VDC",
+    "year": 2023,
+    "href": "/cv#lebenslauf",
+    "image": null
   },
   {
     "id": "vantage-zrh1",
     "title": "Vantage ZRH1",
-    "description": null,
-    "scene": null,
+    "year": 2021,
+    "href": "https://www.sirego.ch/projekte/vantage-zrh1",
     "image": "/images/projects/models/vantage-zrh1.webp"
   },
   {
     "id": "gsk-pharmacenter",
     "title": "GSK Pharmacenter",
-    "description": null,
-    "scene": null,
+    "year": 2020,
+    "href": "https://www.sirego.ch/projekte/gsk-pharmacenter",
     "image": "/images/projects/models/gsk-pharmacenter.webp"
+  },
+  {
+    "id": "master",
+    "title": "Master in Öko-Energietechnik",
+    "year": 2019,
+    "href": "/cv#lebenslauf",
+    "image": null
+  },
+  {
+    "id": "bachelor",
+    "title": "Bachelor in Bio- und Umwelttechnik",
+    "year": 2016,
+    "href": "/cv#lebenslauf",
+    "image": null
   }
 ]

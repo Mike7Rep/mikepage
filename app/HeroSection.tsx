@@ -105,8 +105,7 @@ export default function HeroSection() {
     const section = hero.current
     const surface = section?.querySelector<HTMLCanvasElement>(".hero-camera")
     if (!section || !surface) return
-    const glass = Array.from(section.querySelectorAll<HTMLCanvasElement>("h1 canvas"), canvas => canvas.getContext("2d"))
-      .filter(context => context !== null)
+    const face = section.querySelector<HTMLCanvasElement>("h1 canvas")?.getContext("2d")
     const photo = new window.Image()
     const motion = matchMedia("(prefers-reduced-motion: reduce)")
     let renderer: ReturnType<typeof createPortraitRenderer> = null
@@ -118,7 +117,7 @@ export default function HeroSection() {
         elapsed += previous ? (now - previous) / 1000 : 0
         previous = now
         renderer?.draw(elapsed)
-        for (const ctx of glass) ctx.drawImage(surface, 0, 0, ctx.canvas.width, ctx.canvas.height)
+        if (face) face.drawImage(surface, 0, 0, face.canvas.width, face.canvas.height)
         surface.style.visibility = "visible"
       }
       frame = requestAnimationFrame(paint)
@@ -128,7 +127,7 @@ export default function HeroSection() {
       previous = 0
       if (motion.matches || failed) {
         surface.style.visibility = "hidden"
-        for (const ctx of glass) ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+        if (face) face.clearRect(0, 0, face.canvas.width, face.canvas.height)
         section.dataset.still = ""
         return
       }
@@ -156,12 +155,16 @@ export default function HeroSection() {
       const density = Math.min(devicePixelRatio, 1.5, 1800 / width, 1440 / height)
       surface.width = Math.max(1, Math.round(width * density))
       surface.height = Math.max(1, Math.round(height * density))
-      for (const ctx of glass) {
-        ctx.canvas.width = Math.ceil(surface.width / 2)
-        ctx.canvas.height = Math.ceil(surface.height / 2)
+      if (face) {
+        face.canvas.width = Math.ceil(surface.width / 2)
+        face.canvas.height = Math.ceil(surface.height / 2)
       }
     })
-    const view = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync() })
+    const view = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting
+      document.documentElement.toggleAttribute("data-below-hero", !visible && entry.boundingClientRect.bottom <= 0)
+      sync()
+    })
     resize.observe(section)
     view.observe(section)
     motion.addEventListener("change", sync)
@@ -170,6 +173,7 @@ export default function HeroSection() {
     surface.addEventListener("webglcontextrestored", prepare)
     return () => {
       view.disconnect()
+      document.documentElement.removeAttribute("data-below-hero")
       resize.disconnect()
       cancelAnimationFrame(frame)
       photo.onload = photo.onerror = null
@@ -189,18 +193,8 @@ export default function HeroSection() {
         <span aria-hidden="true" className="hero-glass-face">
           <canvas width="900" height="600" />
         </span>
-        <span aria-hidden="true" className="hero-glass-rim">
-          <canvas width="900" height="600" />
-        </span>
         <svg className="relative" aria-hidden="true" focusable="false" width="100%" height="100%" fill="none" textAnchor="middle">
           <defs>
-            <linearGradient id="hero-glass" x1="0" y1=".1" x2=".8" y2="1">
-              <stop stopColor="#d6f8ff" stopOpacity=".36" />
-              <stop offset=".29" stopColor="#b4d4ff" stopOpacity=".12" />
-              <stop offset=".46" stopColor="#f1d9ff" stopOpacity=".03" />
-              <stop offset=".72" stopColor="#aedbff" stopOpacity=".16" />
-              <stop offset="1" stopColor="#e2ecff" stopOpacity=".24" />
-            </linearGradient>
             <g id="hero-letters">
               <g className="hero-full-name">
                 <text x="50%" y="50%">MICHAEL</text>
@@ -208,28 +202,24 @@ export default function HeroSection() {
               </g>
               <text className="hero-initials" x="50%" y="50%">M.R.</text>
             </g>
-            <use id="hero-solid" href="#hero-letters" fill="white" stroke="white" strokeWidth="20" strokeLinejoin="round" />
+            <use id="hero-solid" href="#hero-letters" fill="white" stroke="white" strokeWidth="4" strokeLinejoin="round" />
             <mask id="hero-face" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
               <use href="#hero-solid" />
             </mask>
-            <filter id="hero-edge">
-              <feMorphology in="SourceAlpha" operator="erode" radius="7" result="interior" />
-              <feComposite in="SourceGraphic" in2="interior" operator="out" />
-            </filter>
-            <mask id="hero-rim" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
-              <use href="#hero-solid" filter="url(#hero-edge)" />
-            </mask>
-            <filter id="hero-polish" colorInterpolationFilters="sRGB">
-              <feGaussianBlur in="SourceAlpha" stdDeviation="2.3" />
-              <feSpecularLighting surfaceScale="5" specularConstant=".95" specularExponent="13" lightingColor="#aeedff">
-                <feDistantLight azimuth="225" elevation="43" />
-              </feSpecularLighting>
+            <filter id="hero-bevel" colorInterpolationFilters="sRGB">
+              <feOffset in="SourceAlpha" dx="1.5" dy="1.5" result="lowerRight" />
+              <feComposite in="SourceAlpha" in2="lowerRight" operator="out" result="litEdge" />
+              <feFlood floodColor="#fcfaff" floodOpacity=".88" />
+              <feComposite in2="litEdge" operator="in" result="light" />
+              <feOffset in="SourceAlpha" dx="-1.5" dy="-1.5" result="upperLeft" />
+              <feComposite in="SourceAlpha" in2="upperLeft" operator="out" result="shadeEdge" />
+              <feFlood floodColor="#171026" floodOpacity=".82" />
+              <feComposite in2="shadeEdge" operator="in" />
+              <feMerge><feMergeNode /><feMergeNode in="light" /></feMerge>
             </filter>
           </defs>
-          <g mask="url(#hero-rim)">
-            <rect width="100%" height="100%" fill="url(#hero-glass)" />
-            <use href="#hero-solid" filter="url(#hero-polish)" />
-          </g>
+          <use href="#hero-solid" opacity=".055" />
+          <use href="#hero-solid" filter="url(#hero-bevel)" />
         </svg>
       </h1>
     </section>

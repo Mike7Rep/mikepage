@@ -1,20 +1,21 @@
 import Image from "next/image"
-import projects from "./sirego-projects.json"
-import { ProjectBuildingScene, type BuildingProject } from "./sirego/ProjectBuildingScene"
+import { ArrowUpRight, GraduationCap, ScrollText } from "lucide-react"
+import ProjectStreet from "./ProjectStreet"
+import stops from "./sirego-projects.json"
+import "./street.css"
 
 export default function ProjectsSection() {
-  return <section id="projekte" className="px-5 py-20 sm:px-8 md:py-28"><div className="mx-auto max-w-7xl">
-    <h2 className="mb-12 text-4xl font-bold sm:text-5xl">Projekte</h2>
-    {[
-      {id: "crm", title: "Sirego CRM", href: "https://crm.sirego.ch/master", description: "Kunden, Aufträge, Zeiterfassung und Finanzen in einer Anwendung."},
-      {id: "realbim", title: "realBIM", href: "https://realbim.sirego.ch", description: "Modelle, Bauteile und Gebäudetechnik direkt im Browser planen und koordinieren."},
-    ].map(product => <article key={product.id} className="grid items-center gap-8 border-t border-white/10 py-10 md:grid-cols-2">
-      <ProjectBuildingScene project={product.id as BuildingProject}/>
-      <div><h3 className="text-3xl font-bold">{product.title}</h3><p className="mt-4 max-w-xl text-base leading-7 text-white/60">{product.description}</p><a href={product.href} target="_blank" rel="noreferrer" className="mt-6 inline-flex min-h-11 items-center border-b border-white/40 text-sm font-semibold">Info</a></div>
-    </article>)}
-    {projects.map(project => <article key={project.id} className="grid items-center gap-8 border-t border-white/10 py-10 md:grid-cols-2">
-      {project.scene ? <ProjectBuildingScene project={project.scene as BuildingProject}/> : <Image src={project.image} alt={project.title} width={900} height={700} className="w-full object-contain"/>}
-      <div><h3 className="text-3xl font-bold">{project.title}</h3><p className="mt-4 max-w-xl text-base leading-7 text-white/60">{project.description}</p><a href={`https://www.sirego.ch/projekte/${project.id}`} target="_blank" rel="noreferrer" className="mt-6 inline-flex min-h-11 items-center border-b border-white/40 text-sm font-semibold">Info</a></div>
-    </article>)}
-  </div></section>
+  return <section id="projekte" aria-labelledby="street-title">
+    <h2 id="street-title" className="mx-auto max-w-7xl px-5 pb-10 pt-16 text-4xl font-bold sm:px-8 sm:text-5xl">Projekte &amp; Meilensteine</h2>
+    <ProjectStreet stops={stops}>
+      {stops.map(stop => <article className="street-stop" key={stop.id}>
+        <div className="street-still" data-monitor={stop.image?.startsWith("/images/projects/screens/") || undefined} aria-hidden="true">
+          {stop.image
+            ? <Image src={stop.image} alt="" width={720} height={480} sizes="(max-width: 650px) 50vw, 43vw" />
+            : stop.id.startsWith("cas-") ? <ScrollText /> : <GraduationCap />}
+        </div>
+        <h3><a href={stop.href}>{stop.title}<span className="sr-only">, {stop.year}</span><ArrowUpRight aria-hidden="true" /></a></h3>
+      </article>)}
+    </ProjectStreet>
+  </section>
 }

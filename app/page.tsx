@@ -1,7 +1,6 @@
 import { Suspense } from "react"
 import FeedbackSection from "@/components/site/feedback-section"
 import Image from "next/image"
-import eliminationImage from "@/public/image/eliminierung-transparent.png"
 
 import Footer from "./Footer"
 import HeroSection from "./HeroSection"
@@ -63,7 +62,7 @@ function QuoteDivider({ quotes }: { quotes: readonly QuoteItem[] }) {
 
 export default function Page() {
   return (
-    <main className="public-theme min-h-screen bg-black text-white">
+    <main className="home-page public-theme min-h-screen bg-black text-white">
       <HeroSection />
 
       <section id="vision" aria-labelledby="vision-title" className="studio-story">
@@ -78,49 +77,9 @@ export default function Page() {
         </div>
       </section>
 
-      <section id="eliminierung" className="relative isolate overflow-hidden px-5 py-20 sm:px-8 md:py-28">
-        <div className="mx-auto max-w-7xl">
-          <div className="relative isolate flex min-h-[640px] overflow-hidden border-y border-white/10 md:aspect-video md:min-h-0">
-            <div className="vision-image-reveal pointer-events-none absolute inset-y-0 left-0 z-0 w-full opacity-45 md:w-[58%] md:opacity-90">
-              <Image
-                src={eliminationImage}
-                alt="Eliminierung von Medienbrüchen als 3D-Visual."
-                fill
-                loading="eager"
-                sizes="(min-width: 768px) 58vw, 100vw"
-                className="object-cover object-center md:object-contain md:object-left"
-              />
-            </div>
-            <div className="absolute inset-0 z-[1] bg-[linear-gradient(to_bottom,rgba(0,0,0,0.12),rgba(0,0,0,0.72))] md:bg-[linear-gradient(to_left,#000_0%,#000_47%,rgba(0,0,0,0.74)_64%,rgba(0,0,0,0.24)_100%)]" />
-            <div className="absolute inset-0 z-[2] bg-[radial-gradient(circle_at_23%_50%,transparent_0,rgba(0,0,0,0.28)_46%,#000_100%)]" />
-
-            <div className="relative z-10 ml-auto flex w-full max-w-4xl flex-col justify-center gap-6 py-14 md:w-[53%] md:px-10 lg:px-14">
-              <h2 className="text-3xl font-black uppercase leading-none tracking-[0] text-white sm:text-4xl lg:text-5xl">
-                Die beste Optimierung ist die Eliminierung.
-              </h2>
-              <p className="max-w-2xl text-base leading-7 text-white/64 md:text-lg md:leading-8">
-                Viele Unternehmen lösen Probleme mit zusätzlichen Tools, Dateien und Workarounds.
-                Wir verfolgen einen anderen Ansatz: Prozesse vereinfachen, Medienbrüche entfernen
-                und unnötige Schritte eliminieren. So entstehen schlankere Abläufe, weniger Fehler
-                und deutlich höhere Effizienz.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <QuoteDivider quotes={quoteGroups[0]} />
 
-      <section id="angebot" className="px-5 py-20 sm:px-8 md:py-28">
-        <div className="mx-auto grid max-w-7xl gap-10 md:grid-cols-[0.38fr_0.62fr] md:items-start md:gap-14">
-          <div className="md:sticky md:top-28">
-            <h2 className="max-w-xl text-4xl font-black uppercase leading-none tracking-[0] text-white sm:text-5xl">
-              Mein Angebot
-            </h2>
-          </div>
-          <OfferCarousel />
-        </div>
-      </section>
+      <OfferCarousel />
 
       <QuoteDivider quotes={quoteGroups[1]} />
 
