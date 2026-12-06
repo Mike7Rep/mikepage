@@ -5,6 +5,7 @@ import eliminationImage from "@/public/image/eliminierung-transparent.png"
 
 import Footer from "./Footer"
 import HeroSection from "./HeroSection"
+import StudioFilm from "./StudioFilm"
 import OfferCarousel from "@/components/offer-carousel"
 import ProjectsSection from "@/components/projects/projectsSection"
 
@@ -65,35 +66,15 @@ export default function Page() {
     <main className="public-theme min-h-screen bg-black text-white">
       <HeroSection />
 
-      <section id="vision" className="relative isolate overflow-hidden px-5 py-20 sm:px-8 md:py-28">
-        <div className="mx-auto max-w-7xl">
-          <div className="relative isolate flex min-h-[640px] overflow-hidden border-y border-white/10 md:aspect-video md:min-h-0">
-            <div className="vision-image-reveal pointer-events-none absolute inset-y-0 right-0 z-0 w-full opacity-35 md:w-[58%] md:opacity-50">
-              <Image
-                src="/image/ki-mensch-software.png"
-                alt="Menschliche Hand und KI-Hand als Symbol für Synergie."
-                fill
-                loading="eager"
-                sizes="(min-width: 768px) 58vw, 100vw"
-                className="object-cover object-center md:object-contain md:object-right"
-              />
-            </div>
-            <div className="absolute inset-0 z-[1] bg-[linear-gradient(to_bottom,rgba(0,0,0,0.16),rgba(0,0,0,0.68))] md:bg-[linear-gradient(to_right,#000_0%,#000_47%,rgba(0,0,0,0.74)_64%,rgba(0,0,0,0.28)_100%)]" />
-            <div className="absolute inset-0 z-[2] bg-[radial-gradient(circle_at_78%_50%,transparent_0,rgba(0,0,0,0.28)_48%,#000_100%)]" />
-
-            <div className="relative z-10 flex max-w-4xl flex-col justify-center gap-6 py-14 md:max-w-3xl md:px-10 lg:px-14">
-              <h2 className="text-3xl font-black uppercase leading-none tracking-[0] text-white sm:text-4xl md:whitespace-nowrap lg:text-5xl">
-                Mensch und KI - eine perfekte Synergie
-              </h2>
-              <p className="max-w-2xl text-base leading-7 text-white/64 md:text-lg md:leading-8">
-                Früher war es das Smartphone heute ist es KI. Wir können nicht mehr ohne und
-                richtig eingesetzt können wir uns vermehrt auf das Konzentrieren was Spass macht.
-                Darum habe ich die Tools so entwickelt das sie für Menschliche User und KI Agenten
-                gleichermassen funktionieren. Das Ergebnis ein geschlossener sich selbst
-                optimierender Kreis.
-              </p>
-            </div>
-          </div>
+      <section id="vision" aria-labelledby="vision-title" className="studio-story">
+        <StudioFilm />
+        <div className="studio-copy">
+          <h2 id="vision-title">Mensch und KI <span>eine perfekte Symbiose</span></h2>
+          <p>
+            Mit KI habe ich mich im Selbststudium zum Full-Stack-Entwickler weitergebildet.
+            Daraus sind mehrere Tools entstanden, die Abläufe im Ingenieurbüro beschleunigen
+            und ganze Arbeitsschritte überflüssig machen.
+          </p>
         </div>
       </section>
 
