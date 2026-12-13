@@ -5,11 +5,10 @@ import { Suspense } from "react"
 import { getDashboardSessionStatus } from "@/lib/dashboard-auth"
 import { getHealthEntries, getHealthGoals } from "@/lib/health-data"
 import {
-  getFitnessWeek,
+  getFitnessSummary,
   getDailySleepIndexSeries,
   getGoogleHealthStatus,
 } from "@/lib/google-health"
-import { fitnessChartData } from "@/lib/fitness-score"
 import { getWithingsStatus } from "@/lib/withings"
 import { DashboardError } from "../_components/dashboard-error"
 import { DashboardLoadingFrame } from "../_components/dashboard-loading-frame"
@@ -61,7 +60,7 @@ async function HealthDashboardContent({
   const healthData = await Promise.all([
     getHealthEntries(),
     getHealthGoals(),
-    getFitnessWeek().then(week => fitnessChartData(week)),
+    getFitnessSummary(),
     getDailySleepIndexSeries(),
     getGoogleHealthStatus(),
     getWithingsStatus(),

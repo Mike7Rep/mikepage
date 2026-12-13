@@ -25,13 +25,12 @@ import {
   upsertHealthGoals,
 } from "@/lib/health-data"
 import {
-  getFitnessWeek,
+  getFitnessSummary,
   getDailySleepIndexSeries,
   getGoogleHealthStatus,
   syncGoogleHealthData,
 } from "@/lib/google-health"
 
-import { fitnessChartData } from "@/lib/fitness-score"
 import { getWithingsStatus, syncWithingsData } from "@/lib/withings"
 import {
   deleteWealthSnapshot,
@@ -173,7 +172,7 @@ export async function syncGoogleHealthAction() {
   try {
     const sync = await syncGoogleHealthData()
     const [fitness, sleep, status] = await Promise.all([
-      getFitnessWeek().then(week => fitnessChartData(week)),
+      getFitnessSummary(),
       getDailySleepIndexSeries(),
       getGoogleHealthStatus(),
     ])

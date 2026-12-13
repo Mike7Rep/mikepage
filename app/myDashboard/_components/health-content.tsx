@@ -1,7 +1,7 @@
 "use client"
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
-import { Download, Plus, Scale, Target, Trash2 } from "lucide-react"
+import { Download, Heart, Hourglass, Moon, Plus, Scale, Target, Trash2 } from "lucide-react"
 import { SiGoogle } from "react-icons/si"
 import {
   Area,
@@ -9,7 +9,6 @@ import {
   CartesianGrid,
   Line,
   LineChart,
-  ReferenceDot,
   ReferenceLine,
   XAxis,
   YAxis,
@@ -51,7 +50,7 @@ import type {
 } from "@/lib/google-health"
 import type { HealthEntryView, HealthGoalMetric, HealthGoalsView } from "@/lib/health-data"
 import { cn } from "@/lib/utils"
-import { fitnessChartHours, phaseLabels, zurichDayStart, type fitnessChartData, type FitnessPhase } from "@/lib/fitness-score"
+import { advanceFitness, workoutWindowMs, type FitnessSummary } from "@/lib/fitness-score"
 import type { WithingsStatus } from "@/lib/withings"
 import {
   createOrUpdateHealthEntryAction,
@@ -137,7 +136,7 @@ export function HealthContent({
   withingsStatus: initialWithingsStatus,
 }: {
   entries: HealthEntryView[]
-  initialFitness: ReturnType<typeof fitnessChartData>
+  initialFitness: FitnessSummary
   goals: HealthGoalsView
   googleHealthResult?: string
   googleHealthStatus: GoogleHealthStatus
@@ -175,7 +174,7 @@ export function HealthContent({
       ? "Neue Withings-Messdaten werden geladen …"
       : null
   )
-  const googleHealthSyncStarted = useRef(false)
+  const lastGoogleSync = useRef(0)
   const withingsSyncStarted = useRef(false)
   const chartEntries = useMemo(
     () => chartRange === "1w"
@@ -193,33 +192,44 @@ export function HealthContent({
   ])
 
   useEffect(() => {
-    if ((googleHealthStatus.state !== "connected" && googleHealthStatus.state !== "scope_update_required") || googleHealthSyncStarted.current) return
-    googleHealthSyncStarted.current = true
+    if (googleHealthStatus.state !== "connected" && googleHealthStatus.state !== "scope_update_required") return
 
-    void syncGoogleHealthAction().then((result) => {
-      if (!result.ok) {
-        setGoogleHealthSyncState("error")
-        setGoogleHealthSyncMessage(result.error)
-        return
-      }
+    function refresh() {
+      if (document.hidden || Date.now() - lastGoogleSync.current < 60_000) return
+      lastGoogleSync.current = Date.now()
+      void syncGoogleHealthAction().then((result) => {
+        if (!result.ok) {
+          setGoogleHealthSyncState("error")
+          setGoogleHealthSyncMessage(result.error)
+          return
+        }
 
-      setFitness(result.fitness)
-      setDailySleep(result.sleep)
-      setGoogleHealthStatus(result.status)
-      setGoogleHealthSyncState("synced")
-      setGoogleHealthSyncMessage(
-        result.skipped
-          ? "Gesundheitsdaten sind bereits aktuell."
-          : result.warnings.length > 0
-            ? `Teilweise aktualisiert. Nicht erreichbar: ${result.warnings.join(", ")}.`
-            : result.updatedBurnedCalorieDays > 0
-                || result.updatedStepDays > 0
-                || result.updatedSleepIntervals > 0
-                || result.updatedPulseDays > 0
-              ? "Google-Health-Daten wurden aktualisiert."
-              : "Keine neuen Gesundheitsdaten gefunden."
-      )
-    })
+        setFitness(result.fitness)
+        setDailySleep(result.sleep)
+        setGoogleHealthStatus(result.status)
+        setGoogleHealthSyncState("synced")
+        setGoogleHealthSyncMessage(
+          result.skipped
+            ? "Gesundheitsdaten sind bereits aktuell."
+            : result.warnings.length > 0
+              ? `Teilweise aktualisiert. Nicht erreichbar: ${result.warnings.join(", ")}.`
+              : result.updatedBurnedCalorieDays > 0
+                  || result.updatedStepDays > 0
+                  || result.updatedSleepIntervals > 0
+                  || result.updatedPulseDays > 0
+                ? "Google-Health-Daten wurden aktualisiert."
+                : "Keine neuen Gesundheitsdaten gefunden."
+        )
+      })
+    }
+
+    refresh()
+    const timer = window.setInterval(refresh, 15 * 60_000)
+    document.addEventListener("visibilitychange", refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener("visibilitychange", refresh)
+    }
   }, [googleHealthStatus.state])
 
   useEffect(() => {
@@ -272,7 +282,7 @@ export function HealthContent({
     >
       <div className="flex flex-col gap-10 sm:gap-12">
         <section className="grid w-full grid-cols-1 gap-10 sm:gap-12 lg:grid-cols-2">
-          <div className="min-w-0 lg:col-span-2"><FitnessChart week={fitness} /></div>
+          <FitnessCard fitness={fitness} />
           {singleMetrics.map((metric) => (
             <HealthChartSection
               action={
@@ -417,118 +427,65 @@ export function HealthContent({
   )
 }
 
-const phaseColors: Record<FitnessPhase, string> = {
-  gain: "#45c456", recovery: "#8bc7ff", neutral: "#a1a1aa", workout: "#f5c778", lose: "#fb7185",
-}
-const fitnessTimeFormatter = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit" })
-const fitnessModes = [
-  { label: "Punkte", shortLabel: "Punkte", value: "points" },
-  { label: "Puls", shortLabel: "Puls", value: "bpm" },
-  { label: "Trend", shortLabel: "Trend", value: "trend" },
-] as const
-const phases = Object.keys(phaseColors) as FitnessPhase[]
+function FitnessCard({ fitness }: { fitness: FitnessSummary }) {
+  const [clock, setClock] = useState(fitness.asOf)
+  const now = Math.max(clock, fitness.asOf)
+  useEffect(() => {
+    const tick = () => setClock(Date.now())
+    const timer = window.setTimeout(tick, 60_000 - Date.now() % 60_000)
+    document.addEventListener("visibilitychange", tick)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener("visibilitychange", tick)
+    }
+  }, [clock])
 
-function FitnessChart({ week }: { week: ReturnType<typeof fitnessChartData> }) {
-  const [mode, setMode] = useState<"points" | "bpm" | "trend">("points")
-  const [trendRange, setTrendRange] = useState<ChartRange>("1w")
-  const trend = useMemo(() => filterChartRange(week.trend, trendRange, row => row.date), [week.trend, trendRange])
-  const level = Math.floor((week.latestPoints ?? 0) / 100)
-  const progress = (week.latestPoints ?? 0) - level * 100
-  const data = useMemo(() => week.samples.flatMap((row, i, all) => {
-    const next = all[i + 1]
-    const value = mode === "bpm" ? row.bpm : row.points
-    const colorKey = mode === "bpm" ? "zone" : "phase"
-    const colorPhase = row[colorKey]
-    const nextPhase = next?.[colorKey]
-    const sample = { ...row, value, colorPhase, isolated: !next?.phase && !all[i - 1]?.phase }
-    if (!colorPhase) return [sample]
-    const point = { ...sample, [colorPhase]: value }
-    // At a change, end one area and start the next at the same coordinate.
-    return nextPhase && nextPhase !== colorPhase ? [point, { ...sample, [nextPhase]: value }] : [point]
-  }), [week.samples, mode])
-  const maxBpm = week.maxBpmByDay[6]
-  const birthday = week.dates.find((_, i) => i > 0 && week.maxBpmByDay[i] !== week.maxBpmByDay[i - 1])
-  const change = birthday ? zurichDayStart(birthday) : 0
-  const thresholdPeriods = change > week.start && change < week.end
-    ? [[week.start, change, week.maxBpmByDay[0]], [change, week.end, maxBpm]]
-    : [[week.start, week.end, maxBpm]]
+  const { level, bestLevel, quarters, windowEndsAt, needsSleepSince } = advanceFitness(fitness.state, now)
+  const locked = needsSleepSince !== null
+  // Keep the completed ring visible during the sleep break after a level-up.
+  const levelUp = locked && quarters === 0 && windowEndsAt === needsSleepSince + workoutWindowMs
+  const filled = levelUp ? 4 : quarters
+  const remaining = windowEndsAt === null ? 0 : windowEndsAt - now
+  const minutes = Math.ceil(remaining / 60_000)
+  const time = `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`
+  const status = locked ? "Schlaf nötig" : "Trainingsfenster"
+
   return (
-    <HealthChartSection title={<span className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      Fitness-Level
-      {week.latestPoints !== null && <span className="flex items-center gap-2 text-sm font-medium tabular-nums"
-        title={`Level ${level} · ${decimalFormatter.format(progress)} von 100 Punkten`}>
-        <span>{level}</span>
-        <Progress className="h-2 w-20 bg-white/15 sm:w-28" value={progress}
-          aria-label={`Fortschritt von Level ${level} zu Level ${level + 1}`}
-          getValueLabel={() => `${decimalFormatter.format(progress)} von 100 Punkten`} />
-        <span className="text-white/60">{level + 1}</span>
-      </span>}
-    </span>} action={<div className="flex flex-wrap items-center justify-end gap-2">
-      <DataRangeToggle ariaLabel="Fitnessanzeige" options={[...fitnessModes]} range={mode} onRangeChange={setMode} />
-      {mode === "trend" && <DataRangeToggle ariaLabel="Trendzeitraum" options={chartRangeOptions} range={trendRange} onRangeChange={setTrendRange} />}
-    </div>}>
-      {(mode === "trend" ? !trend.some(row => row.pointsPerDay !== null) : !data.length) ? (
-        <div className={cn(dashboardChartClassName, "grid place-items-center text-center text-sm text-white/50")}>
-          {mode === "trend" ? "Keine Tageswerte in diesem Zeitraum." : `Keine Pulsmessungen in den letzten ${fitnessChartHours} Stunden.`}
+    <section aria-label="Fitness" className="mx-4 flex flex-col justify-between gap-6 rounded-3xl border border-white/20 bg-[#1c1c1f] p-5 sm:mx-0 sm:p-7">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Fitness</h2>
+          <p className="mt-1 text-base text-white/65 tabular-nums">
+            Level <span className="text-white">{level}</span>/{bestLevel}
+          </p>
         </div>
-      ) : (
-        <ChartContainer className={dashboardChartClassName} config={{ pointsPerDay: { label: "Trainingspunkte / Tag", color: "#8bc7ff" } }}>
-          {mode === "trend" ? (
-            <LineChart accessibilityLayer data={trend} margin={{ top: 12, right: 12, bottom: 4, left: 0 }}>
-              <CartesianGrid stroke="rgba(255,255,255,0.08)" vertical={false} />
-              <XAxis dataKey="date" tickFormatter={formatChartDate} axisLine={false} tickLine={false} />
-              <YAxis width={40} axisLine={false} tickLine={false} />
-              <ChartTooltip content={<ChartTooltipContent labelFormatter={formatChartDate} />} />
-              <Line dataKey="pointsPerDay" stroke="#8bc7ff" strokeWidth={2.5} dot={{ r: 2 }} isAnimationActive={false} />
-            </LineChart>
-          ) : (
-            <AreaChart accessibilityLayer data={data} margin={{ top: 12, right: 12, bottom: 4, left: 0 }}>
-              <defs>
-                {phases.map(phase => (
-                  <linearGradient key={phase} id={`fitness-fill-${phase}`} x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor={phaseColors[phase]} stopOpacity={0.38} />
-                    <stop offset="100%" stopColor={phaseColors[phase]} stopOpacity={0} />
-                  </linearGradient>
-                ))}
-              </defs>
-              <CartesianGrid stroke="rgba(255,255,255,0.08)" vertical={false} />
-              <XAxis dataKey="at" type="number" scale="time" domain={[week.start, week.end]} minTickGap={32}
-                ticks={Array.from({ length: 5 }, (_, i) => week.start + i * (week.end - week.start) / 4)}
-                tickFormatter={v => fitnessTimeFormatter.format(v)} axisLine={false} tickLine={false} tickMargin={10} />
-              <YAxis width={40} domain={mode === "bpm" ? [0, 220] : ["auto", "auto"]}
-                allowDataOverflow={mode === "bpm"} ticks={mode === "bpm" ? [0, 55, 110, 165, 220] : undefined}
-                axisLine={false} tickLine={false} allowDecimals={false} />
-              {mode === "bpm" && [0.35, 0.6].flatMap(fraction =>
-                thresholdPeriods.map(([from, to, max]) =>
-                  <ReferenceLine key={from + "-" + fraction} segment={[{ x: from, y: max * fraction }, { x: to, y: max * fraction }]}
-                    stroke={fraction < 0.5 ? phaseColors.recovery : phaseColors.gain} strokeDasharray="5 4" />
-                )
-              )}
-              <ChartTooltip cursor={{ stroke: "rgba(255,255,255,.18)" }} content={({ active, payload }) => {
-                const row = payload?.[0]?.payload as (typeof data)[number] | undefined
-                if (!active || !row?.phase || row.bpm === null || row.points === null) return null
-                const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(row.at)
-                const max = week.maxBpmByDay[week.dates.indexOf(date)]
-                return <div className="rounded-lg border border-white/10 bg-background/95 px-3 py-2 text-xs leading-5">
-                  <div>{dateTimeFormatter.format(row.at)}</div>
-                  <strong style={{ color: phaseColors[row.phase] }}>{phaseLabels[row.phase]}</strong>
-                  <div>Level {Math.floor(row.points / 100)} · {decimalFormatter.format(row.points)} Punkte</div>
-                  <div>{decimalFormatter.format(row.bpm)} bpm · {Math.round(row.bpm / max * 100)} % HFmax</div>
-                  {mode === "bpm" && <div>Pulszone {phaseLabels[row.zone!]}</div>}
-                </div>
-              }} />
-              {phases.map(phase => (
-                <Area key={phase} dataKey={phase} type="linear" stroke={phaseColors[phase]} strokeWidth={1.5}
-                  fill={`url(#fitness-fill-${phase})`} fillOpacity={1} dot={false} activeDot={false} isAnimationActive={false} />
-              ))}
-              {data.filter(row => row.isolated && row.value !== null && row.phase).map(row =>
-                <ReferenceDot key={row.at} x={row.at} y={row.value!} r={2.5} stroke="none" fill={phaseColors[row.colorPhase!]} />
-              )}
-            </AreaChart>
-          )}
-        </ChartContainer>
-      )}
-    </HealthChartSection>
+        <div role="progressbar" aria-label={levelUp ? `Level ${level} erreicht` : "Fortschritt zum nächsten Level"}
+          aria-valuemin={0} aria-valuemax={4} aria-valuenow={filled} aria-valuetext={`${filled} von 4 Vierteln`}
+          className={cn("relative grid size-16 shrink-0 place-items-center sm:size-20", locked ? "text-white" : "text-[#ff96b6]")}>
+          <svg viewBox="0 0 64 64" className="absolute inset-0 size-full" aria-hidden="true">
+            {[0, 1, 2, 3].map(index => (
+              <circle key={index} cx="32" cy="32" r="29" pathLength="100"
+                transform={`rotate(${index * 90 - 84} 32 32)`} fill="none"
+                stroke={index < filled ? "currentColor" : "rgb(255 255 255 / 0.13)"}
+                strokeWidth="4" strokeDasharray="21.67 78.33" strokeLinecap="round" />
+            ))}
+          </svg>
+          <Heart aria-hidden="true" className="size-[35%]" strokeWidth={1.6} />
+        </div>
+      </div>
+      <div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm sm:text-base">
+          <span className={locked ? "text-white" : "text-white/70"}>{status}</span>
+          <span className="flex items-center gap-2 tabular-nums">
+            {windowEndsAt === null ? "Warte auf Pulsdaten" : time}
+            {locked ? <Moon className="size-4" aria-hidden="true" /> : <Hourglass className="size-4" aria-hidden="true" />}
+          </span>
+        </div>
+        <Progress aria-label="Verbleibende Trainingszeit" value={100 * remaining / workoutWindowMs}
+          getValueLabel={() => windowEndsAt === null ? "Noch keine Pulsdaten" : `${time} von 48 Stunden`}
+          className={cn("h-1.5 bg-white/15 [&>div]:rounded-full", locked ? "[&>div]:bg-white" : "[&>div]:bg-[#ff96b6]")} />
+      </div>
+    </section>
   )
 }
 

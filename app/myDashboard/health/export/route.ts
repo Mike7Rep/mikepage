@@ -1,5 +1,5 @@
 import { getDashboardSessionStatus } from "@/lib/dashboard-auth"
-import { phaseLabels, zurichDayStart } from "@/lib/fitness-score"
+import { workoutMinutes, workoutThreshold, zurichDayStart } from "@/lib/fitness-score"
 import { getDailySleepIndexSeries, getFitnessWeek } from "@/lib/google-health"
 import { getHealthEntries } from "@/lib/health-data"
 
@@ -21,25 +21,22 @@ export async function GET(request: Request) {
     end = new Date(Math.min(end.getTime(), zurichDayStart(tomorrow) - 1))
   }
   const [week, entries, sleep] = await Promise.all([getFitnessWeek(end), getHealthEntries(), getDailySleepIndexSeries()])
-  const csv = ["Datum_Zuerich;Minute_UTC;Puls_bpm;HFmax_geschaetzt;Pulszone;Phase;Schlafintervall;GAIN_sofort;Erholungspunkte;Verlust;Gesamtpunkte;Erholung_rest_min;Workout_rest_min;Trainingspunkte_pro_Messtag_42T;Schlafindex_Tag;Gewicht_Tag_kg;Fett_Tag_Prozent;Muskelmasse_Tag_kg"]
-  let i = 0
-  for (const date of week.dates) {
+  const csv = ["Datum_Zuerich;Minute_UTC;Puls_bpm;Schlafintervall;Pulsschwelle_bpm;Level_Tagesstand;Hoechstlevel;Viertel;Ziel_min;Schlaf_noetig;Fensterende_UTC;Schlafindex_Tag;Gewicht_Tag_kg;Fett_Tag_Prozent;Muskelmasse_Tag_kg"]
+  for (const { date, minutes, state } of week) {
     const body = entries.find(row => row.date === date)
-    const summary = week.trend.find(row => row.date === date)
-    const daily = [summary?.pointsPerDay, sleep.find(row => row.date === date)?.sleepIndex,
-      body?.weightKg, body?.bodyFatPercent, body?.muscleMassKg]
-    const first = i
-    while (week.minutes[i]?.date === date) {
-      const m = week.minutes[i++]
-      const values = [date, new Date(m.at).toISOString(), m.bpm, m.maxBpm, phaseLabels[m.zone],
-        phaseLabels[m.phase], Number(m.sleeping), m.gain, m.recovered, m.loss, m.points, m.recoveryMinutes, m.workoutMinutes,
-        ...daily]
-      csv.push(values.map(v => typeof v === "number" ? Number(v.toFixed(6)) : v).join(";"))
+    const daily = [
+      workoutThreshold(date), state?.level, state?.bestLevel, state?.quarters,
+      state && workoutMinutes(state.level), state && Number(state.needsSleepSince !== null),
+      state?.windowEndsAt && new Date(state.windowEndsAt).toISOString(),
+      sleep.find(row => row.date === date)?.sleepIndex, body?.weightKg, body?.bodyFatPercent, body?.muscleMassKg,
+    ]
+    if (!minutes.length) csv.push([date, "", "", "", ...daily].join(";"))
+    for (const minute of minutes) {
+      csv.push([date, new Date(minute.at).toISOString(), minute.bpm, Number(minute.sleeping), ...daily].join(";"))
     }
-    if (first === i) csv.push([date, ...Array(9).fill(""), summary?.closingPoints, "", "", ...daily].join(";"))
   }
   return new Response("\uFEFF" + csv.join("\r\n"), { headers: {
     ...headers, "Content-Type": "text/csv; charset=utf-8",
-    "Content-Disposition": `attachment; filename="Health-${week.dates[0]}_${week.dates[6]}.csv"`,
+    "Content-Disposition": `attachment; filename="Health-${week[0].date}_${week[6].date}.csv"`,
   } })
 }

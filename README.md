@@ -82,13 +82,16 @@ https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.rea
 https://www.googleapis.com/auth/googlehealth.sleep.readonly
 ```
 
-Health charts the latest 12 hours of points and pulse and retains 48 hours of minute detail.
-At dashboard reads and imports it compacts older minutes into one Zurich daily trend observation and a score
-checkpoint. The trend is mean training load across observed days in the trailing 42 calendar
-days, with up to one year of daily history. Missing days are gaps. A later visit catches up
-on missed days from Google. The protected weekly CSV at `/myDashboard/health/export`
-includes available detail, daily trend and Zurich day's Withings readings. Older days have
-one summary row with closing points. Use `?bis=YYYY-MM-DD` for a past week's end date.
+The fitness card awards one quarter for consecutive minute averages above
+`(220 − 0.7 × age) × 0.6` bpm. Level 1 requires 10 minutes and each level adds
+two minutes. Four quarters raise the level. Each workout starts a new 48-hour
+window and requires a recorded sleep before the next credit. A missed window
+costs one quarter or, if the ring is empty, one level down to a minimum of 1.
+
+Google Health sync retains 48 hours of minute readings and up to one year of
+Zurich daily checkpoints. The protected weekly CSV at `/myDashboard/health/export`
+includes available pulse readings, daily fitness progress, sleep and Withings
+measurements. Use `?bis=YYYY-MM-DD` for a past week's end date.
 
 Verify ownership of `michael-repolusk.com`, publish the OAuth
 app and submit the restricted scopes for verification if Google requests it.
