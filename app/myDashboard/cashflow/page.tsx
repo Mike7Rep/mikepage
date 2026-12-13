@@ -28,7 +28,10 @@ async function CashFlowData() {
     return <LoginPanel nextPath="/myDashboard/cashflow" loginError={status === "unavailable" ? "unavailable" : undefined} />
   }
 
-  const rows = await prisma.cashFlowMonth.findMany({ orderBy: { month: "asc" } }).catch(() => null)
+  const rows = await prisma.cashFlowMonth.findMany({
+    where: { partial: false },
+    orderBy: { month: "asc" },
+  }).catch(() => null)
   if (!rows) {
     return <DashboardError title="CashFlow konnte nicht geladen werden" help="Bitte versuche es später erneut." />
   }

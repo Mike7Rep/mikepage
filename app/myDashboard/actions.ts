@@ -4,7 +4,7 @@ import { redirect } from "next/navigation"
 import { revalidatePath, updateTag } from "next/cache"
 import { headers } from "next/headers"
 
-import { validMonth, type CashFlowMonth } from "@/lib/cashflow"
+import { isMonthKey, validMonth, type CashFlowMonth } from "@/lib/cashflow"
 import { prisma } from "@/lib/prisma"
 import {
   clearDashboardLoginAttempts,
@@ -88,33 +88,34 @@ export async function logoutDashboardAction() {
   redirect("/myDashboard")
 }
 
-export async function saveCashFlowAction(entries: CashFlowMonth[], replace: string[], originalMonth?: string) {
+export async function saveCashFlowAction(entry: CashFlowMonth, originalMonth?: string) {
   await requireDashboardSession()
-  if (!Array.isArray(entries) || !Array.isArray(replace) || !entries.length || entries.length > 1200 || !entries.every(validMonth)
-    || (originalMonth !== undefined && (typeof originalMonth !== "string" || entries.length !== 1))
-    || new Set(entries.map(e => e.month)).size !== entries.length) {
+  if (!validMonth(entry) || (originalMonth !== undefined && !isMonthKey(originalMonth))) {
     return { error: "Bitte Monat und CHF-Beträge prüfen." }
   }
 
-  const data = entries.map(({ month, incomeRappen, expensesRappen, partial }) =>
-    ({ month, incomeRappen: BigInt(incomeRappen), expensesRappen: BigInt(expensesRappen), partial }))
+  const { month, incomeRappen, expensesRappen } = entry
+  const data = { month, incomeRappen: BigInt(incomeRappen), expensesRappen: BigInt(expensesRappen) }
   try {
-    if (originalMonth) {
-      await prisma.cashFlowMonth.update({ where: { month: originalMonth }, data: data[0] })
-    } else {
-      // A concurrent insert must never turn an unchecked month into an overwrite.
-      const updates = data.filter(row => replace.includes(row.month))
-      const inserts = data.filter(row => !replace.includes(row.month))
-      await prisma.$transaction([
-        ...updates.map(row => prisma.cashFlowMonth.update({ where: { month: row.month }, data: row })),
-        prisma.cashFlowMonth.createMany({ data: inserts }),
-      ])
-    }
+    // A complete manual entry can replace a hidden partial month, never another complete month.
+    await prisma.$transaction([
+      prisma.cashFlowMonth.deleteMany({ where: { month, partial: true } }),
+      originalMonth
+        ? prisma.cashFlowMonth.update({ where: { month: originalMonth, partial: false }, data })
+        : prisma.cashFlowMonth.create({ data }),
+    ])
   } catch {
     return { error: "Speichern fehlgeschlagen. Bitte neu laden und auf doppelte Monate prüfen." }
   }
   revalidatePath("/myDashboard/cashflow")
   return { error: null }
+}
+
+export async function deleteCashFlowAction(month: string) {
+  await requireDashboardSession()
+  if (!isMonthKey(month)) throw new Error("Ungültiger Monat.")
+  await prisma.cashFlowMonth.delete({ where: { month, partial: false } })
+  revalidatePath("/myDashboard/cashflow")
 }
 
 export async function getAssetChartAction(symbol: string): Promise<AssetChartActionResult> {
