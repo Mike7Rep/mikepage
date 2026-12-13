@@ -41,3 +41,17 @@ export function cashFlowAverages(entries: CashFlowMonth[], currentMonth: string)
     monthlyIncome: count ? income / count : null,
   }
 }
+
+export function cashFlowTrend(entries: CashFlowMonth[], currentMonth: string) {
+  const months = entries.filter(e => !e.partial && e.month < currentMonth)
+    .sort((a, b) => a.month.localeCompare(b.month))
+
+  return months.map(({ month }, index) => {
+    // The KPI window ends just before its argument. Include the plotted month itself.
+    const next = new Date(month + "-01")
+    next.setUTCMonth(next.getUTCMonth() + 1)
+    const window = months.slice(Math.max(0, index - 11), index + 1)
+    const { monthlyIncome, monthlyCost, count } = cashFlowAverages(window, next.toISOString().slice(0, 7))
+    return { month, incomeRappen: monthlyIncome!, expensesRappen: monthlyCost!, count }
+  })
+}

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { CalendarDays, ChevronLeft, ChevronRight, Pencil, Plus, Sun, Trash2, TrendingUp } from "lucide-react"
-import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts"
+import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts"
 
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -15,7 +15,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { cashFlowAverages, parseRappen, validMonth, type CashFlowMonth } from "@/lib/cashflow"
+import { cashFlowAverages, cashFlowTrend, parseRappen, validMonth, type CashFlowMonth } from "@/lib/cashflow"
 import { cn } from "@/lib/utils"
 import { deleteCashFlowAction, saveCashFlowAction } from "../actions"
 import { formatCurrency } from "../format"
@@ -50,7 +50,7 @@ export function CashFlowContent({ entries, currentMonth }: { entries: CashFlowMo
             <h2 className="text-base font-medium text-white">Durchschnitt der letzten 12 Monate</h2>
             <span>{monthLabel(averages.first)} – {monthFormat.format(last)}{averages.count < 12 && " · " + averages.count + "/12 vollständig"}</span>
           </div>
-          <div className="grid grid-cols-2 gap-3 text-right max-sm:[&>:last-child]:col-span-2 sm:grid-cols-3 lg:gap-5">
+          <div className="grid grid-cols-2 gap-3 text-left max-sm:[&>:last-child]:col-span-2 sm:grid-cols-3 lg:gap-5">
             <KpiCard title="Kosten pro Monat" value={average(averages.monthlyCost)}
               icon={<CalendarDays aria-hidden strokeWidth={1.65} className="size-4 text-[#ff96b6] sm:size-6" />} />
             <KpiCard title="Kosten pro Tag" value={average(averages.dailyCost)}
@@ -60,6 +60,7 @@ export function CashFlowContent({ entries, currentMonth }: { entries: CashFlowMo
           </div>
         </section>
 
+        <MonthlyChart entries={cashFlowTrend(entries, currentMonth)} trend />
         <MonthlyChart entries={entries} />
         <Card>
           <CardHeader>
@@ -118,7 +119,11 @@ export function CashFlowContent({ entries, currentMonth }: { entries: CashFlowMo
   )
 }
 
-function MonthlyChart({ entries }: { entries: CashFlowMonth[] }) {
+function MonthlyChart({ entries, trend = false }: {
+  entries: Pick<CashFlowMonth, "month" | "incomeRappen" | "expensesRappen">[]
+  trend?: boolean
+}) {
+  const title = trend ? "12-Monats-Durchschnitt" : "CashFlow"
   const viewport = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(12)
   useEffect(() => {
@@ -132,9 +137,11 @@ function MonthlyChart({ entries }: { entries: CashFlowMonth[] }) {
     return () => observer.disconnect()
   }, [entries.length])
   const max = entries.reduce((n, e) => Math.max(n, e.incomeRappen, e.expensesRappen), 100)
-  const unit = 10 ** Math.floor(Math.log10(max / 4))
-  const step = Math.ceil(max / 4 / unit) * unit
-  const ticks = [0, step, step * 2, step * 3, step * 4]
+  const min = trend ? entries.reduce((n, e) => Math.min(n, e.incomeRappen, e.expensesRappen), max) : 0
+  const unit = 10 ** Math.floor(Math.log10(Math.max(100, (max - min) / 4)))
+  const base = Math.max(0, Math.floor(min / unit) - 1) * unit
+  const step = Math.ceil((max - base) / 4 / unit) * unit
+  const ticks = [0, 1, 2, 3, 4].map(i => base + i * step)
 
   function scroll(direction: number) {
     const el = viewport.current
@@ -144,7 +151,7 @@ function MonthlyChart({ entries }: { entries: CashFlowMonth[] }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>CashFlow <span className="ml-1 text-sm font-normal text-muted-foreground">CHF</span></CardTitle>
+        <CardTitle>{title} <span className="ml-1 text-sm font-normal text-muted-foreground">CHF</span></CardTitle>
         <CardAction className="flex flex-wrap items-center gap-3">
           {Object.values(chart).map(item => (
             <span key={item.label} className="flex items-center gap-2 text-sm">
@@ -152,8 +159,8 @@ function MonthlyChart({ entries }: { entries: CashFlowMonth[] }) {
             </span>
           ))}
           {entries.length > visible && <div className="flex gap-1">
-            <Button variant="outline" size="icon-lg" aria-label="Ältere Monate" onClick={() => scroll(-1)}><ChevronLeft /></Button>
-            <Button variant="outline" size="icon-lg" aria-label="Neuere Monate" onClick={() => scroll(1)}><ChevronRight /></Button>
+            <Button variant="outline" size="icon-lg" aria-label={title + " – ältere Monate"} onClick={() => scroll(-1)}><ChevronLeft /></Button>
+            <Button variant="outline" size="icon-lg" aria-label={title + " – neuere Monate"} onClick={() => scroll(1)}><ChevronRight /></Button>
           </div>}
         </CardAction>
       </CardHeader>
@@ -164,25 +171,30 @@ function MonthlyChart({ entries }: { entries: CashFlowMonth[] }) {
           </div>
         ) : (
           <div className="flex gap-3">
-            <div aria-hidden className="flex h-64 flex-col-reverse justify-between pt-1 pb-7 text-right text-xs text-muted-foreground tabular-nums sm:h-72">
+            <div aria-hidden className="flex h-64 min-w-12 flex-col-reverse justify-between pt-1 pb-7 text-right text-xs text-muted-foreground tabular-nums sm:h-72">
               {ticks.map(tick => <span key={tick}>{(tick / 100).toLocaleString("de-CH").replaceAll("’", "'")}</span>)}
             </div>
-            <div ref={viewport} dir="rtl" role="region" aria-label="Monatsdiagramm" tabIndex={0}
+            <div ref={viewport} dir="rtl" role="region" aria-label={title} tabIndex={0}
               className="min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]">
               <ChartContainer config={chart} dir="ltr" className="h-64 min-w-full sm:h-72" style={{ width: entries.length / visible * 100 + "%" }}>
-                <LineChart data={entries} margin={{ left: 0, right: 0, top: 12, bottom: 0 }}>
+                <ComposedChart data={entries} barGap={4} margin={{ left: 0, right: 0, top: 12, bottom: 0 }}>
                   <CartesianGrid vertical={false} horizontalValues={ticks} stroke="rgba(255,255,255,0.1)" />
-                  <YAxis hide domain={[0, step * 4]} ticks={ticks} />
+                  <YAxis hide domain={[base, base + step * 4]} ticks={ticks} />
                   <XAxis dataKey="month" scale="band" height={36} tickLine={false} axisLine={false} interval={0} tickMargin={10} tickFormatter={monthLabel} />
-                  <ChartTooltip cursor={{ stroke: "white", opacity: 0.2 }}
-                    content={<ChartTooltipContent labelFormatter={label => monthLabel(String(label))} formatter={(value, name) => (
-                      <><span>{name}</span><b className="ml-auto tabular-nums">{formatCurrency(Number(value) / 100, "CHF")}</b></>
+                  <ChartTooltip cursor={trend ? { stroke: "white", opacity: 0.2 } : { fill: "white", opacity: 0.04 }}
+                    content={<ChartTooltipContent labelFormatter={(label, payload) => {
+                      const count = payload[0]?.payload.count
+                      return monthLabel(String(label)) + (trend ? " · " + count + (count === 1 ? " Monat" : " Monate") : "")
+                    }} formatter={(value, name) => (
+                      <><span>{name}</span><b className="ml-auto tabular-nums">{trend ? average(Number(value)) : formatCurrency(Number(value) / 100, "CHF")}</b></>
                     )} />} />
-                  {Object.entries(chart).map(([key, item]) => (
+                  {Object.entries(chart).map(([key, item]) => trend ? (
                     <Line key={key} dataKey={key} name={item.label} type="monotone" stroke={item.color} strokeWidth={2.5}
                       dot={{ r: 3, fill: item.color, strokeWidth: 0 }} activeDot={{ r: 5 }} isAnimationActive={false} />
+                  ) : (
+                    <Bar key={key} dataKey={key} name={item.label} fill={item.color} radius={[6, 6, 0, 0]} maxBarSize={28} isAnimationActive={false} />
                   ))}
-                </LineChart>
+                </ComposedChart>
               </ChartContainer>
             </div>
           </div>
