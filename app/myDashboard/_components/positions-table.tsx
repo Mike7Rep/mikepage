@@ -43,10 +43,10 @@ export function PositionsTable({
   const positions = useMemo(() => sortPositions(data.positions, sort), [data.positions, sort])
 
   return (
-    <Card className="bg-white/[0.035] text-white">
+    <Card>
       <CardHeader>
         <div>
-          <CardTitle className="text-xl font-bold tracking-[0] text-white uppercase">
+          <CardTitle>
             Depotpositionen
           </CardTitle>
         </div>

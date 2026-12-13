@@ -107,10 +107,10 @@ export function AssetChartPanel({ symbol, onClose, quantity = 0 }: { symbol: str
   if (!symbol) return null
 
   return (
-    <Card className="bg-white/[0.035] text-white">
+    <Card>
       <CardHeader>
         <div>
-          <CardTitle className="text-xl font-bold tracking-[0] text-white uppercase">
+          <CardTitle>
             {chart?.symbol ?? symbol} Verlauf
           </CardTitle>
         </div>

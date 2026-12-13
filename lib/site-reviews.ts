@@ -1,22 +1,10 @@
+import { parseCsv } from "./csv"
+
 export type PublicReview = { author: string; company: string; position: string; rating: number; text: string }
 export type ReviewSummary = { count: number; average: number | null; recommendation: number | null; reviews: PublicReview[] }
 
-// Quoted CSV fields may contain commas, escaped quotes and multiple lines.
 export function summarizeReviews(csv: string): ReviewSummary {
-  const rows: string[][] = []
-  let row: string[] = [], field = '', quoted = false
-  for (let i = 0; i < csv.length; i++) {
-    const c = csv[i]
-    if (c === '"') {
-      if (quoted && csv[i + 1] === '"') { field += '"'; i++ } else quoted = !quoted
-    } else if (c === ',' && !quoted) { row.push(field); field = '' }
-    else if ((c === '\n' || c === '\r') && !quoted) {
-      if (c === '\r' && csv[i + 1] === '\n') i++
-      row.push(field); rows.push(row); row = []; field = ''
-    } else field += c
-  }
-  if (quoted) throw new Error('Invalid review CSV')
-  if (field || row.length) { row.push(field); rows.push(row) }
+  const rows = parseCsv(csv)
   const headers = (rows.shift() ?? []).map(h => h.replace(/^\uFEFF/, '').trim())
   const columns = ['Vorname', 'Nachname', 'Unternehmen', 'Position', 'Wie zufrieden waren Sie insgesamt', 'Was hat Ihnen an der Zusammenarbeit', 'Würden Sie Michael Repolusk weiterempfehlen', 'Dürfen Ihre Bewertung und Ihr Feedback'].map(prefix => headers.findIndex(h => h.startsWith(prefix)))
   if (columns.some(i => i < 0)) throw new Error('Review columns missing')

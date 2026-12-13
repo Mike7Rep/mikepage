@@ -1,10 +1,10 @@
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
-import { DashboardFrame } from "./dashboard-frame"
+import { DashboardFrame, type DashboardSection } from "./dashboard-frame"
 
 export function DashboardLoadingFrame({
   activeSection,
 }: {
-  activeSection?: "depot" | "health" | "vermoegen"
+  activeSection?: DashboardSection
 }) {
   return (
     <DashboardFrame activeSection={activeSection}>
@@ -23,7 +23,7 @@ export function DashboardLoadingFrame({
 
 function LoadingCard() {
   return (
-    <Card className="bg-white/[0.035] text-white">
+    <Card>
       <CardHeader className="gap-3">
         <div className="h-3 w-20 animate-pulse rounded-sm bg-white/10" />
         <div className="h-8 w-32 animate-pulse rounded-sm bg-white/15" />
@@ -35,7 +35,7 @@ function LoadingCard() {
 
 function LoadingPanel({ tall = false }: { tall?: boolean }) {
   return (
-    <Card className="bg-white/[0.035] text-white">
+    <Card>
       <CardHeader className="gap-3">
         <div className="h-5 w-44 animate-pulse rounded-sm bg-white/15" />
         <div className="h-3 w-56 animate-pulse rounded-sm bg-white/10" />

@@ -1,3 +1,4 @@
+import "./dashboard.css"
 import { Suspense, type ReactNode } from "react"
 import type { Viewport } from "next"
 import { headers } from "next/headers"
@@ -22,7 +23,7 @@ export const viewport: Viewport = {
 
 export default function MyDashboardLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen w-full max-w-full touch-pan-y overflow-x-hidden overscroll-x-none md:touch-auto">
+    <div className="my-dashboard min-h-screen w-full max-w-full overflow-x-hidden overscroll-x-none">
       <Suspense fallback={<DashboardLoadingFrame />}>
         <DashboardGuard>{children}</DashboardGuard>
       </Suspense>

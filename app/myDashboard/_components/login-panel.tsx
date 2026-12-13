@@ -20,8 +20,8 @@ export function LoginPanel({
   const config = getDashboardAuthConfig()
 
   return (
-    <main className="flex min-h-screen w-full min-w-0 items-center justify-center overflow-x-clip bg-black px-0 py-12 text-white sm:px-6 sm:py-16">
-      <Card className="w-full max-w-md rounded-none border-0 bg-white/[0.035] text-white ring-0 sm:rounded-lg">
+    <main className="flex min-h-screen w-full min-w-0 items-center justify-center overflow-x-clip bg-black px-4 py-12 text-white sm:px-6 sm:py-16">
+      <Card className="w-full max-w-md">
         <CardHeader className="gap-5">
           <div className="flex size-12 items-center justify-center rounded-md bg-primary/10 text-primary">
             <LockKeyhole className="size-5" aria-hidden="true" />
@@ -30,7 +30,7 @@ export function LoginPanel({
             myDashboard
           </CardTitle>
           <CardDescription className="text-sm leading-6 text-white/60">
-            Persönliches Single-User-Dashboard von Michael Repolusk für Vermögen,
+            Persönliches Single-User-Dashboard von Michael Repolusk für Vermögen, CashFlow,
             Gesundheit und die private Auswertung eigener Google-Health-Daten.
           </CardDescription>
         </CardHeader>

@@ -40,9 +40,9 @@ export function PortfolioChart({ data, currency }: { data: DepotData; currency: 
   const selectedFills = selectedDate ? fills.filter((fill) => fill.date === selectedDate) : fills.slice(-visibleFills).reverse()
 
   return (
-    <Card className="bg-white/[0.035] text-white">
+    <Card>
       <CardHeader>
-        <CardTitle className="text-xl font-bold tracking-[0] uppercase">Depot-Entwicklung</CardTitle>
+        <CardTitle>Depot-Entwicklung</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

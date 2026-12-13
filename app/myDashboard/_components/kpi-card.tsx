@@ -1,30 +1,31 @@
+import type { ReactNode } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
-import { valueTone } from "../format"
 
 export function KpiCard({
+  icon,
   muted = false,
   title,
   tone = 0,
   value,
 }: {
+  icon?: ReactNode
   muted?: boolean
   title: string
   tone?: number
   value: string
 }) {
   return (
-    <Card className="bg-white/[0.035] text-white" size="sm">
-      <CardHeader>
-        <CardTitle className="text-xs font-medium tracking-[0.14em] text-white/48 uppercase">
-          {title}
-        </CardTitle>
+    <Card size="sm">
+      <CardHeader className="flex items-center justify-between">
+        <CardTitle>{title}</CardTitle>
+        {icon}
       </CardHeader>
-      <CardContent>
+      <CardContent className="mt-auto">
         <div
           className={cn(
-            "text-2xl leading-none font-bold tracking-[0] tabular-nums sm:text-4xl md:text-5xl",
-            muted ? "text-white/45" : tone === 0 ? "text-white" : valueTone(tone)
+            "text-[clamp(0.95rem,10cqw,2.1rem)] leading-tight font-semibold tracking-tight tabular-nums",
+            muted ? "text-white/45" : tone === 0 ? "text-white" : tone > 0 ? "text-[#76e3b2]" : "text-[#ff96b6]"
           )}
         >
           {value}

@@ -76,8 +76,6 @@ const sleepChartConfig = {
   sleepIndex: { label: "Schlafindex", color: "#8bc7ff" },
 } satisfies ChartConfig
 
-const healthCardClassName = "bg-transparent py-0 text-white md:bg-white/[0.035] md:py-4"
-
 const chartRangeOptions = [
   { label: "1 Woche", shortLabel: "1W", value: "1w" },
   { label: "1 Monat", shortLabel: "1M", value: "1m" },
@@ -280,8 +278,8 @@ export function HealthContent({
       }
       activeSection="health"
     >
-      <div className="flex flex-col gap-10 sm:gap-12">
-        <section className="grid w-full grid-cols-1 gap-10 sm:gap-12 lg:grid-cols-2">
+      <div className="flex flex-col gap-5">
+        <section className="grid w-full grid-cols-1 gap-5 lg:grid-cols-2">
           <FitnessCard fitness={fitness} />
           {singleMetrics.map((metric) => (
             <HealthChartSection
@@ -358,9 +356,9 @@ export function HealthContent({
           </HealthChartSection>
         </section>
 
-        <Card className={healthCardClassName}>
-          <CardHeader className="px-0 md:px-4">
-            <CardTitle className="text-xl font-bold tracking-[0] text-white uppercase">
+        <Card>
+          <CardHeader>
+            <CardTitle>
               Einträge
             </CardTitle>
           </CardHeader>
@@ -451,7 +449,7 @@ function FitnessCard({ fitness }: { fitness: FitnessSummary }) {
   const status = locked ? "Schlaf nötig" : "Trainingsfenster"
 
   return (
-    <section aria-label="Fitness" className="mx-4 flex flex-col justify-between gap-6 rounded-3xl border border-white/20 bg-[#1c1c1f] p-5 sm:mx-0 sm:p-7">
+    <Card role="region" aria-label="Fitness" className="justify-between gap-6 px-5 sm:px-7">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Fitness</h2>
@@ -485,7 +483,7 @@ function FitnessCard({ fitness }: { fitness: FitnessSummary }) {
           getValueLabel={() => windowEndsAt === null ? "Noch keine Pulsdaten" : `${time} von 48 Stunden`}
           className={cn("h-1.5 bg-white/15 [&>div]:rounded-full", locked ? "[&>div]:bg-white" : "[&>div]:bg-[#ff96b6]")} />
       </div>
-    </section>
+    </Card>
   )
 }
 
@@ -658,12 +656,12 @@ function DataRangeToggle<T extends string>({
       {options.map((option) => (
         <ToggleGroupItem
           aria-label={option.label}
-          className="h-11 px-4 text-sm"
+          className="h-10 px-2.5 text-xs sm:text-sm"
           key={option.value}
           value={option.value}
         >
-          <span className="sm:hidden">{option.shortLabel}</span>
-          <span className="hidden sm:inline">{option.label}</span>
+          <span className="@[38rem]/card-header:hidden">{option.shortLabel}</span>
+          <span className="hidden @[38rem]/card-header:inline">{option.label}</span>
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
@@ -840,15 +838,15 @@ function HealthChartSection({
   title: ReactNode
 }) {
   return (
-    <section className="w-full">
-      <Card className={healthCardClassName}>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 px-0 md:px-4">
-          <CardTitle className="min-w-0 text-xl font-bold tracking-[0] text-white uppercase">
+    <section className="flex min-w-0 flex-col">
+      <Card className="flex-1 justify-between">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+          <CardTitle>
             {title}
           </CardTitle>
           <div className="ml-auto max-w-full min-w-0">{action}</div>
         </CardHeader>
-        <CardContent className="px-0 md:px-4">
+        <CardContent>
           {children}
         </CardContent>
       </Card>
@@ -971,7 +969,7 @@ function HealthGoalDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="h-11 px-4 text-sm" type="button" variant="outline">
+        <Button className="h-10 px-2.5 text-xs sm:text-sm" type="button" variant="outline">
           <Target data-icon="inline-start" />
           {goalButtonLabel(metric, goals)}
         </Button>

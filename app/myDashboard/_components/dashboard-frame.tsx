@@ -18,9 +18,9 @@ export function DashboardFrame({
   subtitle?: string
 }) {
   return (
-    <main className="min-h-screen w-full min-w-0 max-w-full overflow-x-hidden overscroll-x-none bg-black px-0 py-6 text-white touch-pan-y [&_[data-slot=card]]:rounded-none [&_[data-slot=card]]:border-0 [&_[data-slot=card]]:ring-0 [&_[data-slot=table-container]]:overflow-x-hidden [&_[data-slot=table-footer]]:border-0 [&_[data-slot=table-row]]:border-0 sm:px-6 sm:py-10 sm:[&_[data-slot=card]]:rounded-lg md:touch-auto md:px-12 md:[&_[data-slot=table-container]]:overflow-x-auto [&_[data-slot=input]]:text-base md:[&_[data-slot=input]]:text-xs/relaxed">
+    <main className="min-h-screen w-full min-w-0 bg-black px-4 py-6 text-white sm:px-6 sm:py-10 md:px-12 [&_[data-slot=input]]:text-base md:[&_[data-slot=input]]:text-xs/relaxed">
       <section className="mx-auto flex min-w-0 max-w-7xl flex-col gap-5 sm:gap-8">
-        <header className="flex min-w-0 flex-col gap-5 px-4 sm:px-0 md:flex-row md:items-start md:justify-between">
+        <header className="flex min-w-0 flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex flex-col gap-4">
             <div>
               <div className="flex items-center gap-2">
@@ -33,7 +33,7 @@ export function DashboardFrame({
               <DashboardNavigation activeSection={activeSection} />
             </div>
           </div>
-          {actions ? <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:justify-end md:pt-1">{actions}</div> : null}
+          {actions ? <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:justify-end lg:pt-1">{actions}</div> : null}
         </header>
         {children}
       </section>
@@ -51,7 +51,7 @@ function DashboardLogoutButton() {
   )
 }
 
-type DashboardSection = "depot" | "health" | "vermoegen"
+export type DashboardSection = "cashflow" | "depot" | "health" | "vermoegen"
 
 function DashboardNavigation({ activeSection }: { activeSection?: DashboardSection }) {
   return (
@@ -64,6 +64,9 @@ function DashboardNavigation({ activeSection }: { activeSection?: DashboardSecti
       </DashboardNavLink>
       <DashboardNavLink active={activeSection === "depot"} href="/myDashboard/depot">
         Depot
+      </DashboardNavLink>
+      <DashboardNavLink active={activeSection === "cashflow"} href="/myDashboard/cashflow">
+        CashFlow
       </DashboardNavLink>
     </nav>
   )
@@ -80,8 +83,9 @@ function DashboardNavLink({
 }) {
   return (
     <Link
+      aria-current={active ? "page" : undefined}
       className={cn(
-        "min-w-0 flex-1 rounded-md px-2 py-2 text-center text-xs font-medium text-white/55 transition hover:text-white",
+        "min-w-0 flex-1 rounded-md px-0.5 py-2.5 text-center text-xs sm:px-2 sm:text-sm font-medium text-white/55 transition hover:text-white",
         active && "bg-primary text-primary-foreground hover:text-primary-foreground"
       )}
       href={href}

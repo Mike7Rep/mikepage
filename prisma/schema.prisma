@@ -7,6 +7,15 @@ datasource db {
   provider = "postgresql"
 }
 
+model CashFlowMonth {
+  month          String  @id @db.VarChar(7)
+  incomeRappen   BigInt  @map("income_rappen")
+  expensesRappen BigInt  @map("expenses_rappen")
+  partial        Boolean @default(false)
+
+  @@map("cash_flow_months")
+}
+
 model WealthSnapshot {
   id           Int      @id @default(autoincrement())
   weekKey      String   @unique @map("week_key")

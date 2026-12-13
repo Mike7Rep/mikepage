@@ -1,0 +1,54 @@
+.my-dashboard {
+  --card: #1c1c1f;
+  --card-foreground: white;
+  --muted-foreground: #b6b6bb;
+  --dashboard-gap: clamp(1.25rem, 2.5vw, 1.75rem);
+}
+
+.my-dashboard [data-slot="card"] {
+  min-width: 0;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 1.5rem;
+  box-shadow: none;
+  padding-block: var(--dashboard-gap);
+}
+
+.my-dashboard [data-slot="card"][data-size="sm"] {
+  container-type: inline-size;
+  --dashboard-gap: clamp(0.875rem, 2vw, 1.5rem);
+}
+
+.my-dashboard :is([data-slot="card-header"], [data-slot="card-content"]:not(.px-0)) {
+  padding-inline: var(--dashboard-gap);
+}
+
+.my-dashboard [data-slot="card-header"]:has([data-slot="card-action"]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.my-dashboard [data-slot="card-title"] {
+  color: white;
+  font-size: clamp(1.5rem, 2.1vw, 1.875rem);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+
+.my-dashboard [data-size="sm"] [data-slot="card-title"] {
+  color: var(--muted-foreground);
+  font-size: clamp(0.8rem, 5cqw, 1rem);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.my-dashboard [data-slot="table-row"] {
+  border-color: rgb(255 255 255 / 8%);
+}
+
+.my-dashboard [data-slot="chart"] .recharts-cartesian-axis-tick-value {
+  fill: var(--muted-foreground);
+}

@@ -29,6 +29,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { cn } from "@/lib/utils"
 import type { InvestmentAssetView, WealthSnapshotView } from "@/lib/wealth-data"
 import { getAlpacaEquityAction, createOrUpdateWealthSnapshotAction, deleteWealthSnapshotAction, updateInvestmentAssetsAction } from "../actions"
+import { KpiCard } from "./kpi-card"
 import { valueTone } from "../format"
 import {
   ChartRangeToggle,
@@ -81,17 +82,17 @@ export function WealthContent({
   return (
     <div className="flex flex-col gap-5">
       <section className="sm:max-w-sm">
-        <WealthKpiCard
-          title="DIFF (CHF/m)"
+        <KpiCard
+          title="Veränderung pro Monat (CHF)"
           tone={monthlyDiff ?? 0}
           value={monthlyDiff === null ? "–" : formatWealthNumber(monthlyDiff)}
         />
       </section>
 
       <section>
-        <Card className="bg-white/[0.035] text-white">
+        <Card>
           <CardHeader>
-            <CardTitle className="text-xl font-bold tracking-[0] text-white uppercase">
+            <CardTitle>
               Verlauf
             </CardTitle>
           </CardHeader>
@@ -149,31 +150,6 @@ export function WealthContent({
         snapshots={snapshots}
       />
     </div>
-  )
-}
-
-function WealthKpiCard({
-  title,
-  tone = 0,
-  value,
-}: {
-  title: string
-  tone?: number
-  value: string
-}) {
-  return (
-    <Card className="bg-white/[0.035] text-white" size="sm">
-      <CardHeader>
-        <CardTitle className="text-xs font-medium tracking-[0.14em] text-white/48 uppercase">
-          {title}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className={cn("text-3xl leading-none font-extrabold tracking-[0] tabular-nums", tone === 0 ? "text-white" : valueTone(tone))}>
-          {value}
-        </div>
-      </CardContent>
-    </Card>
   )
 }
 
@@ -332,9 +308,9 @@ function InvestmentAssetsTable({
   }
 
   return (
-    <Card className="bg-white/[0.035] text-white">
+    <Card>
       <CardHeader>
-        <CardTitle className="text-xl font-bold tracking-[0] text-white uppercase">
+        <CardTitle>
           Anlagen
         </CardTitle>
         <CardAction>
@@ -496,9 +472,9 @@ function WealthTable({
   const [editingSnapshot, setEditingSnapshot] = useState<WealthSnapshotView | null>(null)
 
   return (
-    <Card className="bg-white/[0.035] text-white">
+    <Card>
       <CardHeader>
-        <CardTitle className="text-xl font-bold tracking-[0] text-white uppercase">
+        <CardTitle>
           Historie
         </CardTitle>
         <CardAction>
