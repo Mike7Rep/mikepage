@@ -25,7 +25,8 @@ const chart = {
 const monthFormat = new Intl.DateTimeFormat("de-CH", { month: "short", year: "numeric", timeZone: "UTC" })
 const numberFormat = new Intl.NumberFormat("de-CH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const monthLabel = (month: string) => monthFormat.format(new Date(month + "-01"))
-const amount = (rappen: number) => numberFormat.format(rappen / 100)
+// Node and browsers use different Swiss thousands separators during hydration.
+const amount = (rappen: number) => numberFormat.format(rappen / 100).replaceAll("’", "'")
 const francs = (rappen: number | null) => rappen === null ? "–" : formatCurrency(rappen / 100, "CHF")
 type Editor = "new" | "import" | CashFlowMonth
 
@@ -162,7 +163,7 @@ function MonthlyChart({ entries }: { entries: CashFlowMonth[] }) {
         ) : (
           <div className="flex gap-3">
             <div aria-hidden className="flex h-64 flex-col-reverse justify-between pt-1 pb-7 text-right text-xs text-muted-foreground tabular-nums sm:h-72">
-              {ticks.map(tick => <span key={tick}>{(tick / 100).toLocaleString("de-CH")}</span>)}
+              {ticks.map(tick => <span key={tick}>{(tick / 100).toLocaleString("de-CH").replaceAll("’", "'")}</span>)}
             </div>
             <div ref={viewport} dir="rtl" role="region" aria-label="Monatsdiagramm" tabIndex={0}
               className="min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]">
