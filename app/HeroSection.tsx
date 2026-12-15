@@ -189,36 +189,36 @@ export default function HeroSection() {
     <section ref={hero} className="hero-portrait relative isolate h-dvh overflow-hidden">
       <canvas aria-hidden="true" className="hero-camera pointer-events-none invisible absolute inset-0 size-full" />
       <h1 className="hero-name">
-        <span className="sr-only">Michael Repolusk</span>
+        <span className="sr-only">THE BIM-PROFI – Michael Repolusk</span>
         <span aria-hidden="true" className="hero-glass-face">
           <canvas width="900" height="600" />
         </span>
-        <svg className="relative" aria-hidden="true" focusable="false" width="100%" height="100%" fill="none" textAnchor="middle">
+        <svg className="relative" aria-hidden="true" focusable="false" width="100%" height="100%">
           <defs>
-            <g id="hero-letters">
-              <g className="hero-full-name">
-                <text x="50%" y="50%">MICHAEL</text>
-                <text x="50%" y="50%">REPOLUSK</text>
-              </g>
-              <text className="hero-initials" x="50%" y="50%">M.R.</text>
+            <g id="hero-solid" fill="white">
+              <svg width="100%" height="60%" y="37%" viewBox="-593 -128 1186 256" overflow="visible">
+                <text transform="translate(-475 -1) rotate(-90)" fontSize="23" fontWeight="400">THE</text>
+                <text x="-32" textAnchor="end" fontSize="83" textLength="440" lengthAdjust="spacingAndGlyphs">BIM-PROFI</text>
+                <line y1="-128" y2="128" stroke="white" strokeWidth="4.5" />
+                <text x="18" y="60" fontSize="42" textLength="360" lengthAdjust="spacingAndGlyphs">Michael Repolusk</text>
+              </svg>
             </g>
-            <use id="hero-solid" href="#hero-letters" fill="white" stroke="white" strokeWidth="4" strokeLinejoin="round" />
             <mask id="hero-face" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
               <use href="#hero-solid" />
             </mask>
-            <filter id="hero-bevel" colorInterpolationFilters="sRGB">
-              <feOffset in="SourceAlpha" dx="1.5" dy="1.5" result="lowerRight" />
+            <filter id="hero-bevel" primitiveUnits="objectBoundingBox" colorInterpolationFilters="sRGB">
+              <feOffset in="SourceAlpha" dx=".0016" dy=".005" result="lowerRight" />
               <feComposite in="SourceAlpha" in2="lowerRight" operator="out" result="litEdge" />
               <feFlood floodColor="#fcfaff" floodOpacity=".88" />
               <feComposite in2="litEdge" operator="in" result="light" />
-              <feOffset in="SourceAlpha" dx="-1.5" dy="-1.5" result="upperLeft" />
+              <feOffset in="SourceAlpha" dx="-.0016" dy="-.005" result="upperLeft" />
               <feComposite in="SourceAlpha" in2="upperLeft" operator="out" result="shadeEdge" />
               <feFlood floodColor="#171026" floodOpacity=".82" />
               <feComposite in2="shadeEdge" operator="in" />
               <feMerge><feMergeNode /><feMergeNode in="light" /></feMerge>
             </filter>
           </defs>
-          <use href="#hero-solid" opacity=".055" />
+          <use href="#hero-solid" className="hero-tint" opacity=".17" />
           <use href="#hero-solid" filter="url(#hero-bevel)" />
         </svg>
       </h1>

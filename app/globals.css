@@ -215,9 +215,9 @@
 .hero-name {
   position: absolute;
   inset: 0;
-  font-family: var(--font-sans), sans-serif;
-  font-size: min(19.3vw, 54dvh);
+  font-family: var(--font-geist-sans), sans-serif;
   font-weight: 800;
+  text-transform: none;
   letter-spacing: 0;
   filter: none;
   pointer-events: none;
@@ -247,23 +247,11 @@
   .hero-name { animation: hero-name-in 500ms cubic-bezier(.2,.7,.3,1) both; }
 }
 
-.hero-full-name {
-  --half-gap: max(.11em, 22px);
-  letter-spacing: .035em;
-  transform: scaleX(.86);
-  transform-origin: center;
-}
-.hero-full-name text:first-child { transform: translateY(calc(-1 * var(--half-gap))); }
-.hero-full-name text:last-child { transform: translateY(calc(1cap + var(--half-gap))); }
-.hero-initials { display: none; }
-
-@media (max-width: 767px), (pointer: coarse) and (max-height: 540px) and (max-width: 960px) {
-  .hero-name {
-    font-size: min(44vw, 65dvh);
-  }
-
-  .hero-full-name { display: none; }
-  .hero-initials { display: inline; transform: translateY(.5cap); }
+@media (max-width: 640px) {
+  #hero-solid { transform: scale(1.1); transform-origin: 50% 67%; }
+  #hero-solid text:first-child { font-size: 28px; font-weight: 550; }
+  #hero-solid text:last-child { transform: scale(1.25); }
+  .hero-tint { opacity: .4; }
 }
 
 .studio-story {
